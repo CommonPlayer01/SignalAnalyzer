@@ -87,6 +87,7 @@ void ComputeTask::onComputeRequest(const ComputeRequest &request, quint64 genera
 
     SignalCoreLib::SignalData data;
     if (request.useBuiltin) {
+        //校验内置信号参数
         if (request.builtinFs <= 0.0 || request.builtinN == 0) {
             result.error = QStringLiteral("内置信号参数非法（fs 或 N 无效）");
             emit computeFinished(generation, result);
@@ -95,8 +96,9 @@ void ComputeTask::onComputeRequest(const ComputeRequest &request, quint64 genera
 
         std::vector<double> samples(request.builtinN);
         const double w = 2.0 * kPi * request.builtinFreq / request.builtinFs;
-        for (std::size_t i = 0; i < request.builtinN; ++i)
+        for (std::size_t i = 0; i < request.builtinN; ++i){
             samples[i] = request.builtinAmp * std::sin(w * static_cast<double>(i));
+        }
         data = SignalCoreLib::SignalData(request.builtinFs, std::move(samples));
     } else {
         const QByteArray localPath = request.filePath.toLocal8Bit();
@@ -124,6 +126,7 @@ void ComputeTask::onComputeRequest(const ComputeRequest &request, quint64 genera
     std::vector<double> xs;
     std::vector<double> ys;
 
+    //加窗仅作用于频谱数据
     if (request.signalType == SignalType::TimeDomain) {
         const std::size_t n = data.size();
         xs.resize(n);

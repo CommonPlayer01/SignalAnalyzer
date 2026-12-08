@@ -41,8 +41,6 @@ set(ANALYZER_SOURCES
     include/ComputeTask.h
     src/ScanTask.cpp
     include/ScanTask.h
-    src/SignalWorker.cpp
-    include/SignalWorker.h
     src/PlotController.cpp
     include/PlotController.h
     src/SelfTestDialog.cpp

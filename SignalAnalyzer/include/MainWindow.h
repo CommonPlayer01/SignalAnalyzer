@@ -2,14 +2,18 @@
 #include <QtWidgets/QMainWindow>
 #include <QHash>
 #include <QStringList>
+#include <QThread>
 #include <QVector>
+#include <atomic>
+#include <cstdint>
 #include <memory>
 #include "ui_MainWindow.h"
 #include "SignalTypes.h"
 
 class PlotController;
 class SelfTestDialog;
-class SignalWorker;
+class ComputeTask;
+class ScanTask;
 
 struct WindowDisplay {
     QString id;
@@ -35,43 +39,48 @@ private slots:
     void onOverlayToggled(bool checked);
     void onClearCurves();
     void onOpenSelfTest();
+    void onCloseSelfTest();
     void onExportImage();
-    void onSelfTestRequested(double freq, double amp, double fs, int n, bool overlayToPlot);
-    void onSelfTestOverlayCancelled();
+    void onSelfTestRequested(double freq, double amp, double fs, int n);
 
 
-    void onComputeFinished(const ComputeResult &result);
-    void onScanFinished(const ScanResult &result);
+    // 带代际号：只处理最新一次请求的结果
+    void onComputeFinished(quint64 generation, const ComputeResult &result);
+    void onScanFinished(quint64 generation, const ScanResult &result);
 
 private:
     void initUI();
     void setupCombos();
+    void setupTasks();
     void requestCompute();
+    void requestCompute(const ComputeRequest &request);
+    void requestScan(const QString &folder);
     SignalType currentSignalType() const;
     QString currentWindowName() const;
+    QString currentLabel() const;
 
 
     static const QVector<WindowDisplay>& windowDisplayMap();
     static QString windowShortName(const QString& id);
     void updateSelfTestOverlayLock();
+    void removeSelfTestCurves();
 
     Ui::MainWindow ui;
-    std::unique_ptr<SignalWorker> m_worker;
     std::unique_ptr<PlotController> m_plotController;
 
+    // 计算和扫描各用一个线程，代际号也分开，切换信号类型不会打断正在进行的导入
+    std::shared_ptr<std::atomic<std::uint64_t>> m_computeGeneration;
+    std::shared_ptr<std::atomic<std::uint64_t>> m_scanGeneration;
+    ComputeTask *m_computeTask = nullptr;
+    ScanTask *m_scanTask = nullptr;
+    QThread m_computeThread;
+    QThread m_scanThread;
+
     SelfTestDialog *m_selfTestDialog = nullptr; // 懒创建
-    bool m_pendingSelfTestOverlay = false;
     QStringList m_selfTestOverlayLabels; // 已叠加到主图的自验曲线图例名
-    ComputeResult m_lastResult;          
-    bool m_hasLastResult = false;
 
     QString m_dataFolder;
     QStringList m_importedPaths; // 和 comboFile 的下标一一对应
     QHash<QString, QString> m_keyByPath; // 绝对路径 -> 文件签名
     QString m_currentPath;
-
-    // onImportFolder 里统计，onScanFinished 汇总到状态栏
-    int m_pendingDuplicates = 0;
-    int m_pendingUpdated = 0;
-    bool m_pendingCurrentUpdate = false;
 };

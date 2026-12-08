@@ -2,41 +2,28 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFileInfoList>
 #include <QColor>
 #include <QPen>
 #include <Qt>
 #include "qcustomplot.h"
 #include "PlotController.h"
 #include "SelfTestDialog.h"
-#include "SignalWorker.h"
-
-namespace {
-
-// 文件签名：文件名|大小|修改时间
-QString fileKey(const QFileInfo &fi)
-{
-    return fi.fileName()
-           + QLatin1Char('|')
-           + QString::number(fi.size())
-           + QLatin1Char('|')
-           + QString::number(fi.lastModified().toMSecsSinceEpoch());
-}
-
-} // namespace
+#include "ComputeTask.h"
+#include "ScanTask.h"
+#include <QMetaType>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     initUI();
 
-    m_worker = std::make_unique<SignalWorker>();
     m_plotController = std::make_unique<PlotController>(ui.plot);
     m_plotController->clear();
 
     setupCombos();
     updateSelfTestOverlayLock();
 
+    setupTasks();
     makeConnection();
 }
 
@@ -51,13 +38,37 @@ void MainWindow::makeConnection()
     connect(ui.btnSelfTest, &QPushButton::clicked, this, &MainWindow::onOpenSelfTest);
     connect(ui.btnExportImage, &QPushButton::clicked,this, &MainWindow::onExportImage);
     connect(ui.chkOverlay, &QCheckBox::toggled,this, &MainWindow::onOverlayToggled);
-    //m_worker->mainwindow
-    connect(m_worker.get(), &SignalWorker::computeFinished, this, &MainWindow::onComputeFinished);
-    connect(m_worker.get(), &SignalWorker::scanFinished, this, &MainWindow::onScanFinished);
+    //task->mainwindow
+    connect(m_computeTask, &ComputeTask::computeFinished, this, &MainWindow::onComputeFinished);
+    connect(m_scanTask, &ScanTask::scanFinished, this, &MainWindow::onScanFinished);
 }
 
 MainWindow::~MainWindow()
 {
+    m_computeThread.quit();
+    m_computeThread.wait();
+    m_scanThread.quit();
+    m_scanThread.wait();
+}
+
+void MainWindow::setupTasks()
+{
+    // 跨线程排队调用要先注册参数类型
+    qRegisterMetaType<ComputeRequest>("ComputeRequest");
+    qRegisterMetaType<ComputeResult>("ComputeResult");
+    qRegisterMetaType<ScanResult>("ScanResult");
+
+    m_computeGeneration = std::make_shared<std::atomic<std::uint64_t>>(0);
+    m_scanGeneration = std::make_shared<std::atomic<std::uint64_t>>(0);
+    m_computeTask = new ComputeTask(m_computeGeneration);
+    m_scanTask = new ScanTask(m_scanGeneration);
+    m_computeTask->moveToThread(&m_computeThread);
+    m_scanTask->moveToThread(&m_scanThread);
+    connect(&m_computeThread, &QThread::finished, m_computeTask, &QObject::deleteLater);
+    connect(&m_scanThread, &QThread::finished, m_scanTask, &QObject::deleteLater);
+
+    m_computeThread.start();
+    m_scanThread.start();
 }
 
 void MainWindow::initUI()
@@ -97,6 +108,14 @@ QString MainWindow::currentWindowName() const
     return ui.comboWindow->currentData().toString();
 }
 
+// 当前选择（文件 / 窗函数 / 信号类型）对应的曲线图例名
+QString MainWindow::currentLabel() const
+{
+    return tr("%1 · %2 · %3").arg(QFileInfo(m_currentPath).completeBaseName(),
+                                  windowShortName(currentWindowName()),
+                                  ui.comboSignal->currentText());
+}
+
 const QVector<WindowDisplay>& MainWindow::windowDisplayMap()
 {
     static const QVector<WindowDisplay> map = {
@@ -118,19 +137,24 @@ QString MainWindow::windowShortName(const QString& id)
 
 void MainWindow::updateSelfTestOverlayLock()
 {
+    //自验窗口打开
     const bool selfTestOpen = (m_selfTestDialog != nullptr) && m_selfTestDialog->isVisible();
+    //叠加勾选
     const bool overlayChecked = ui.chkOverlay->isChecked();
+    //选择频谱类信号
     const bool spectral = (currentSignalType() != SignalType::TimeDomain);
 
+    //只有选择频谱类和自验窗口没打开，叠加对比窗口才可用
     ui.chkOverlay->setEnabled(spectral && !selfTestOpen);
+    //幅值谱且叠加未勾选且自验窗口未打开
     ui.btnSelfTest->setEnabled(currentSignalType() == SignalType::AmplitudeSpectrum
                                && !overlayChecked && !selfTestOpen);
 }
 
 void MainWindow::onImportFolder()
 {
-    const QString dir = QFileDialog::getExistingDirectory(
-        this, tr("选择数据源文件夹"), m_dataFolder.isEmpty() ? QDir::homePath() : m_dataFolder);
+    QString defaultDir = QDir(QCoreApplication::applicationDirPath()).filePath("../../../samples");
+    const QString dir = QFileDialog::getExistingDirectory(this, tr("选择数据源文件夹"), m_dataFolder.isEmpty() ? defaultDir : m_dataFolder);
     if (dir.isEmpty())
         return;
     const bool switchedFolder = (dir != m_dataFolder);
@@ -149,89 +173,83 @@ void MainWindow::onImportFolder()
 
     m_dataFolder = dir;
 
-    // 重复导入同一文件夹时按路径判重：内容没变的跳过，变了的只刷新签名
-    const QFileInfoList entries = QDir(dir).entryInfoList(QStringList() << QStringLiteral("*.txt"),
-                                                          QDir::Files, QDir::Name);
-    QStringList candidates;
+    statusBar()->showMessage(tr("正在扫描文件夹…"));
+    requestScan(dir);
+}
+
+void MainWindow::onScanFinished(quint64 generation, const ScanResult &result)
+{
+    // 只处理最新一次导入的结果
+    if (generation != m_scanGeneration->load(std::memory_order_relaxed))
+        return;
+
+    const bool hadSelection = !m_currentPath.isEmpty();
+    int added = 0;
     int duplicates = 0;
     int updated = 0;
+    int skippedMissingFs = 0;
+    int skippedEmpty = 0;
     bool currentFileChanged = false;
 
-    for (const QFileInfo &fi : entries) {
-        const QString path = fi.absoluteFilePath();
-        const QString key = fileKey(fi);
-        const auto it = m_keyByPath.find(path);
+    // 往空下拉框 addItem 会自动选中第一项并触发 currentIndexChanged，先屏蔽信号
+    ui.comboFile->blockSignals(true);
+    for (const ScannedFile &file : result.files) {
+        const auto it = m_keyByPath.find(file.path);
         if (it != m_keyByPath.end()) {
-            if (it.value() == key) {
+            // 重复导入同一文件夹时按路径判重：内容没变的跳过，变了的只刷新签名
+            if (it.value() == file.signature) {
                 ++duplicates;
                 continue;
             }
-            it.value() = key;
+            it.value() = file.signature;
             ++updated;
-            if (path == m_currentPath)
+            if (file.path == m_currentPath)
                 currentFileChanged = true;
             continue;
         }
-        candidates << path;
+
+        if (file.error == ScanError::MissingFs) {
+            ++skippedMissingFs;
+            continue;
+        }
+        if (file.error != ScanError::None) {
+            ++skippedEmpty;
+            continue;
+        }
+
+        m_importedPaths << file.path;
+        m_keyByPath.insert(file.path, file.signature);
+        ui.comboFile->addItem(QFileInfo(file.path).fileName());
+        ++added;
     }
+    ui.comboFile->blockSignals(false);
 
-    m_pendingDuplicates = duplicates;
-    m_pendingUpdated = updated;
-    m_pendingCurrentUpdate = currentFileChanged;
-
-    if (candidates.isEmpty()) {
+    if (added + skippedMissingFs + skippedEmpty == 0) {
         if (updated > 0)
             statusBar()->showMessage(tr("未发现新文件，%1 个文件内容已更新").arg(updated));
         else if (duplicates > 0)
             statusBar()->showMessage(tr("未发现新文件，已跳过 %1 个重复文件").arg(duplicates));
         else
             statusBar()->showMessage(tr("文件夹中未找到 txt 数据文件"));
-
-        if (currentFileChanged)
-            requestCompute();
-        return;
+    } else {
+        QString summary = tr("导入完成：新增 %1 个有效文件").arg(added);
+        if (updated > 0)
+            summary += tr("，%1 个文件内容已更新").arg(updated);
+        if (duplicates > 0)
+            summary += tr("，跳过 %1 个重复文件").arg(duplicates);
+        if (skippedMissingFs > 0)
+            summary += tr("，跳过 %1 个缺失采样率文件").arg(skippedMissingFs);
+        if (skippedEmpty > 0)
+            summary += tr("，跳过 %1 个无效文件").arg(skippedEmpty);
+        statusBar()->showMessage(summary);
     }
-
-    statusBar()->showMessage(tr("正在导入 %1 个文件…").arg(candidates.size()));
-    m_worker->requestScan(candidates);
-}
-
-void MainWindow::onScanFinished(const ScanResult &result)
-{
-    const bool hadSelection = !m_currentPath.isEmpty();
-    int added = 0;
-
-    // 往空下拉框 addItem 会自动选中第一项并触发 currentIndexChanged，先屏蔽信号
-    ui.comboFile->blockSignals(true);
-    for (const QString &path : result.validPaths) {
-        const QFileInfo fi(path);
-
-        m_importedPaths << path;
-        m_keyByPath.insert(path, fileKey(fi));
-        ui.comboFile->addItem(fi.fileName());
-        ++added;
-    }
-    ui.comboFile->blockSignals(false);
-
-    QString summary = tr("导入完成：新增 %1 个有效文件").arg(added);
-    if (m_pendingUpdated > 0)
-        summary += tr("，%1 个文件内容已更新").arg(m_pendingUpdated);
-    if (m_pendingDuplicates > 0)
-        summary += tr("，跳过 %1 个重复文件").arg(m_pendingDuplicates);
-    if (result.skippedMissingFs > 0)
-        summary += tr("，跳过 %1 个缺失采样率文件").arg(result.skippedMissingFs);
-    if (result.skippedEmpty > 0)
-        summary += tr("，跳过 %1 个无效文件").arg(result.skippedEmpty);
-    statusBar()->showMessage(summary);
 
     // 导入后不自动选中文件
-    if (!hadSelection && added > 0) {
+    if (!hadSelection && added > 0)
         ui.comboFile->setCurrentIndex(-1);
-    }
 
-    if (m_pendingCurrentUpdate && !m_currentPath.isEmpty())
+    if (currentFileChanged)
         requestCompute();
-    m_pendingCurrentUpdate = false;
 }
 
 void MainWindow::onFileChanged(int index)
@@ -252,9 +270,9 @@ void MainWindow::onSignalChanged(int index)
     Q_UNUSED(index);
 
     m_plotController->clear();
-    m_hasLastResult = false;
     m_selfTestOverlayLabels.clear();
 
+    //
     const bool spectral = (currentSignalType() != SignalType::TimeDomain);
     if (!spectral && ui.chkOverlay->isChecked())
         ui.chkOverlay->setChecked(false);
@@ -280,17 +298,32 @@ void MainWindow::requestCompute()
     request.filePath = m_currentPath;
     request.signalType = currentSignalType();
     request.windowName = currentWindowName();
-
-    const QString winText = windowShortName(request.windowName);
-    request.label = tr("%1 · %2 · %3")
-                        .arg(QFileInfo(m_currentPath).fileName(),
-                             winText,
-                             ui.comboSignal->currentText());
-    m_worker->requestCompute(request);
+    request.label = currentLabel();
+    requestCompute(request);
 }
 
-void MainWindow::onComputeFinished(const ComputeResult &result)
+void MainWindow::requestCompute(const ComputeRequest &request)
 {
+    const quint64 generation = ++(*m_computeGeneration);
+    QMetaObject::invokeMethod(m_computeTask, [task = m_computeTask, request, generation] {
+        task->onComputeRequest(request, generation);
+    }, Qt::QueuedConnection);
+}
+
+void MainWindow::requestScan(const QString &folder)
+{
+    const quint64 generation = ++(*m_scanGeneration);
+    QMetaObject::invokeMethod(m_scanTask, [task = m_scanTask, folder, generation] {
+        task->onScanRequest(folder, generation);
+    }, Qt::QueuedConnection);
+}
+
+void MainWindow::onComputeFinished(quint64 generation, const ComputeResult &result)
+{
+    // 只处理最新一次请求的结果
+    if (generation != m_computeGeneration->load(std::memory_order_relaxed))
+        return;
+
     // 自验（内置正弦）的结果
     if (result.builtin) {
         if (m_selfTestDialog) {
@@ -299,11 +332,10 @@ void MainWindow::onComputeFinished(const ComputeResult &result)
             else
                 m_selfTestDialog->reportFailure(result.error);
         }
-        if (result.ok && m_pendingSelfTestOverlay) {
-            if (!m_plotController->hasResult(result.label)) {
-                m_plotController->appendResult(result);
-                m_selfTestOverlayLabels << result.label;
-            }
+        // 自验曲线默认叠加到主图
+        if (result.ok && !m_plotController->hasResult(result.label)) {
+            m_plotController->appendResult(result);
+            m_selfTestOverlayLabels << result.label;
         }
         statusBar()->showMessage(
             result.ok ? tr("自验：检测谱峰 %1 Hz / %2")
@@ -313,6 +345,10 @@ void MainWindow::onComputeFinished(const ComputeResult &result)
         return;
     }
 
+    // 没有选中文件时，文件结果只可能来自切换文件夹之前发出的请求
+    if (m_currentPath.isEmpty())
+        return;
+
     if (!result.ok) {
         // 叠加模式下失败不清除已有曲线
         if (!ui.chkOverlay->isChecked())
@@ -320,9 +356,6 @@ void MainWindow::onComputeFinished(const ComputeResult &result)
         statusBar()->showMessage(tr("解析失败：%1").arg(result.error));
         return;
     }
-
-    m_lastResult = result;
-    m_hasLastResult = true;
 
     const bool canOverlay = (result.signalType != SignalType::TimeDomain)
                             && ui.chkOverlay->isChecked();
@@ -353,7 +386,6 @@ void MainWindow::onComputeFinished(const ComputeResult &result)
 void MainWindow::onClearCurves()
 {
     m_plotController->clear();
-    m_hasLastResult = false;
     m_selfTestOverlayLabels.clear();
     statusBar()->showMessage(tr("已清空曲线"));
 }
@@ -365,39 +397,17 @@ void MainWindow::onOverlayToggled(bool checked)
     if (checked)
         return;
 
-    // 取消叠加：只保留最近一条结果
-    if (m_hasLastResult)
-        m_plotController->setResult(m_lastResult);
-    else
+    // 取消叠加：只保留当前选择对应的那条曲线
+    if (m_currentPath.isEmpty())
         m_plotController->clear();
+    else
+        m_plotController->keepResult(currentLabel());
     m_selfTestOverlayLabels.clear();
 }
 
-void MainWindow::onOpenSelfTest()
+
+void MainWindow::onSelfTestRequested(double freq, double amp, double fs, int n)
 {
-    if (!m_selfTestDialog) {
-        m_selfTestDialog = new SelfTestDialog(this);
-        connect(m_selfTestDialog, &SelfTestDialog::selfTestRequested,
-                this, &MainWindow::onSelfTestRequested);
-        connect(m_selfTestDialog, &SelfTestDialog::overlayCancelled,
-                this, &MainWindow::onSelfTestOverlayCancelled);
-        connect(m_selfTestDialog, &QDialog::finished,
-                this, [this](int) { updateSelfTestOverlayLock(); });
-    }
-
-    m_selfTestDialog->show();
-    m_selfTestDialog->raise();
-    m_selfTestDialog->activateWindow();
-
-    if (ui.chkOverlay->isChecked())
-        ui.chkOverlay->setChecked(false);
-    updateSelfTestOverlayLock();
-}
-
-void MainWindow::onSelfTestRequested(double freq, double amp, double fs, int n, bool overlayToPlot)
-{
-    m_pendingSelfTestOverlay = overlayToPlot;
-
     ComputeRequest request;
     request.useBuiltin = true;
     request.builtinFreq = freq;
@@ -409,8 +419,49 @@ void MainWindow::onSelfTestRequested(double freq, double amp, double fs, int n, 
     request.label = tr("自验 f=%1Hz A=%2")
                         .arg(freq, 0, 'f', 3)
                         .arg(amp, 0, 'f', 3);
-    m_worker->requestCompute(request);
+    requestCompute(request);
 }
+
+void MainWindow::onOpenSelfTest()
+{
+    if (!m_selfTestDialog) {
+        m_selfTestDialog = new SelfTestDialog(this);
+        connect(m_selfTestDialog, &SelfTestDialog::selfTestRequested, this, &MainWindow::onSelfTestRequested);
+        connect(m_selfTestDialog, &QDialog::finished, this, &MainWindow::onCloseSelfTest);
+    }
+
+    m_selfTestDialog->show();
+    m_selfTestDialog->raise();
+    m_selfTestDialog->activateWindow();
+
+    if (ui.chkOverlay->isChecked())
+        ui.chkOverlay->setChecked(false);
+    updateSelfTestOverlayLock();
+    ui.comboSignal->setEnabled(false);
+}
+
+void MainWindow::onCloseSelfTest(){
+    updateSelfTestOverlayLock();
+    ui.comboSignal->setEnabled(true);
+    removeSelfTestCurves();
+}
+
+
+// 对话框关闭时从主图撤掉自验曲线
+void MainWindow::removeSelfTestCurves()
+{
+    if (m_selfTestOverlayLabels.isEmpty())
+        return;
+
+    bool removedAny = false;
+    for (const QString &label : m_selfTestOverlayLabels)
+        removedAny = m_plotController->removeResult(label) || removedAny;
+    m_selfTestOverlayLabels.clear();
+
+    if (removedAny)
+        statusBar()->showMessage(tr("已从主图移除自验曲线"));
+}
+
 
 void MainWindow::onExportImage()
 {
@@ -440,16 +491,3 @@ void MainWindow::onExportImage()
     }
 }
 
-void MainWindow::onSelfTestOverlayCancelled()
-{
-    if (m_selfTestOverlayLabels.isEmpty())
-        return;
-
-    bool removedAny = false;
-    for (const QString &label : m_selfTestOverlayLabels)
-        removedAny = m_plotController->removeResult(label) || removedAny;
-    m_selfTestOverlayLabels.clear();
-
-    if (removedAny)
-        statusBar()->showMessage(tr("已从主图移除自验曲线"));
-}

@@ -126,13 +126,6 @@
       </widget>
      </item>
      <item>
-      <widget class="QCheckBox" name="chkOverlay">
-       <property name="text">
-        <string>叠加到主图</string>
-       </property>
-      </widget>
-     </item>
-     <item>
       <spacer name="btnSpacer">
        <property name="orientation">
         <enum>Qt::Horizontal</enum>

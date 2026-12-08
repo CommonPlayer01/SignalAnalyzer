@@ -1,7 +1,7 @@
 #pragma once
 #include <QMetaType>
+#include <QList>
 #include <QString>
-#include <QStringList>
 #include <QVector>
 #include <cstddef>
 #include <memory>
@@ -51,11 +51,21 @@ struct ComputeResult {
     QString label;
 };
 
+enum class ScanError {
+    None = 0,
+    MissingFs, // 首行没有 fs
+    Invalid    // 没有数据行，或者打不开
+};
+
+struct ScannedFile {
+    QString path;      // 绝对路径
+    QString signature; // 文件签名：文件名|大小|修改时间
+    ScanError error = ScanError::None;
+};
+
 struct ScanResult {
     quint64 generation = 0;
-    QStringList validPaths;
-    int skippedMissingFs = 0;
-    int skippedEmpty = 0;
+    QList<ScannedFile> files; // 文件夹里的全部 txt 文件，按文件名排序
 };
 
 Q_DECLARE_METATYPE(ComputeRequest)

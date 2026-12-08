@@ -1,5 +1,4 @@
 #include "SelfTestDialog.h"
-#include <QCheckBox>
 #include <QHeaderView>
 #include <QPushButton>
 #include <QTableWidgetItem>
@@ -19,11 +18,6 @@ SelfTestDialog::SelfTestDialog(QWidget *parent)
     ui.tableResult->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 
     connect(ui.btnGenerate, &QPushButton::clicked, this, &SelfTestDialog::onGenerateClicked);
-    // 取消勾选时通知主窗口撤掉已叠加的自验曲线
-    connect(ui.chkOverlay, &QCheckBox::toggled, this, [this](bool checked) {
-        if (!checked)
-            emit overlayCancelled();
-    });
 }
 
 void SelfTestDialog::onGenerateClicked()
@@ -41,7 +35,7 @@ void SelfTestDialog::onGenerateClicked()
     ui.tableResult->setItem(kAmpRow, 2, new QTableWidgetItem(QStringLiteral("—")));
 
     ui.btnGenerate->setEnabled(false);
-    emit selfTestRequested(m_theoryFreq, m_theoryAmp, fs, n, ui.chkOverlay->isChecked());
+    emit selfTestRequested(m_theoryFreq, m_theoryAmp, fs, n);
 }
 
 void SelfTestDialog::applyDetection(double detFreq, double detMag)

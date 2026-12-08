@@ -1,6 +1,11 @@
 #include "ScanTask.h"
 #include <QByteArray>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QFileInfoList>
 #include <QString>
+#include <QStringList>
 #include <string>
 #include "SignalCoreLib/SignalReader.h"
 
@@ -19,6 +24,16 @@ ReadErrorKind classify(const std::string &error)
     return ReadErrorKind::Other;
 }
 
+// 文件签名：文件名|大小|修改时间
+QString fileKey(const QFileInfo &fi)
+{
+    return fi.fileName()
+           + QLatin1Char('|')
+           + QString::number(fi.size())
+           + QLatin1Char('|')
+           + QString::number(fi.lastModified().toMSecsSinceEpoch());
+}
+
 } // namespace
 
 ScanTask::ScanTask(std::shared_ptr<std::atomic<std::uint64_t>> generation)
@@ -30,29 +45,31 @@ bool ScanTask::isStale(quint64 generation) const
     return m_generation->load(std::memory_order_relaxed) != generation;
 }
 
-void ScanTask::onScanRequest(const QStringList &paths, quint64 generation)
+void ScanTask::onScanRequest(const QString &folder, quint64 generation)
 {
     ScanResult result;
     result.generation = generation;
 
-    for (const QString &path : paths) {
+    const QFileInfoList entries = QDir(folder).entryInfoList(QStringList() << QStringLiteral("*.txt"),
+                                                            QDir::Files, QDir::Name);
+    for (const QFileInfo &fi : entries) {
         if (isStale(generation))
             return;
 
-        const QByteArray localPath = path.toLocal8Bit();
+        ScannedFile file;
+        file.path = fi.absoluteFilePath();
+        file.signature = fileKey(fi);
+
+        const QByteArray localPath = file.path.toLocal8Bit();
         const SignalCoreLib::ProbeResult probe =
             SignalCoreLib::SignalReader::probeFile(localPath.constData());
-
-        if (probe.ok) {
-            result.validPaths << path;
-            continue;
+        if (!probe.ok) {
+            file.error = (classify(probe.error) == ReadErrorKind::MissingFs)
+                             ? ScanError::MissingFs
+                             : ScanError::Invalid;
         }
 
-        switch (classify(probe.error)) {
-        case ReadErrorKind::MissingFs: ++result.skippedMissingFs; break;
-        case ReadErrorKind::Empty:     ++result.skippedEmpty;     break;
-        case ReadErrorKind::Other:     ++result.skippedEmpty;     break;
-        }
+        result.files << file;
     }
 
     emit scanFinished(generation, result);

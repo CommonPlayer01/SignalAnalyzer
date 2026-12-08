@@ -5,7 +5,7 @@
 #include <memory>
 #include "SignalTypes.h"
 
-// 跑在 SignalWorker 的工作线程里，generation 用来判断请求是否已过期
+// 跑在 MainWindow 的计算线程里，generation 用来判断请求是否已过期
 class ComputeTask : public QObject
 {
     Q_OBJECT

@@ -15,8 +15,7 @@ public slots:
     void reportFailure(const QString &error);
 
 signals:
-    void selfTestRequested(double freq, double amp, double fs, int n, bool overlayToPlot);
-    void overlayCancelled();
+    void selfTestRequested(double freq, double amp, double fs, int n);
 
 private slots:
     void onGenerateClicked();

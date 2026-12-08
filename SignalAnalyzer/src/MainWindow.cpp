@@ -272,7 +272,6 @@ void MainWindow::onSignalChanged(int index)
     m_plotController->clear();
     m_selfTestOverlayLabels.clear();
 
-    //
     const bool spectral = (currentSignalType() != SignalType::TimeDomain);
     if (!spectral && ui.chkOverlay->isChecked())
         ui.chkOverlay->setChecked(false);
@@ -388,6 +387,7 @@ void MainWindow::onClearCurves()
     m_plotController->clear();
     m_selfTestOverlayLabels.clear();
     statusBar()->showMessage(tr("已清空曲线"));
+    m_selfTestDialog->clearTable();
 }
 
 void MainWindow::onOverlayToggled(bool checked)
@@ -465,6 +465,12 @@ void MainWindow::removeSelfTestCurves()
 
 void MainWindow::onExportImage()
 {
+    // 图上没有曲线就不导出，也不弹保存对话框
+    if (!m_plotController->hasCurves()) {
+        statusBar()->showMessage(tr("图上没有曲线，无法导出"));
+        return;
+    }
+
     QString defaultPath;
     if (!m_currentPath.isEmpty()) {
         const QFileInfo fi(m_currentPath);

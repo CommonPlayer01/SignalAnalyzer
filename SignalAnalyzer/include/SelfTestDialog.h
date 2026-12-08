@@ -14,6 +14,8 @@ public slots:
     void applyDetection(double detFreq, double detMag);
     void reportFailure(const QString &error);
 
+    void clearTable();
+
 signals:
     void selfTestRequested(double freq, double amp, double fs, int n);
 

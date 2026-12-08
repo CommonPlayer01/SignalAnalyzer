@@ -21,6 +21,7 @@ public:
     bool removeResult(const QString &label);
     void keepResult(const QString &label); // 只保留这一条
     void clear();
+    bool hasCurves() const; // 图上有没有曲线
     bool exportImage(const QString &filePath);
 
 private:

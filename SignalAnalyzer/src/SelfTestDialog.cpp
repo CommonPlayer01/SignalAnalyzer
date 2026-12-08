@@ -58,4 +58,16 @@ void SelfTestDialog::reportFailure(const QString &error)
     ui.tableResult->setItem(kAmpRow, 1, new QTableWidgetItem(QStringLiteral("失败")));
     ui.tableResult->setItem(kFreqRow, 2, new QTableWidgetItem(error));
     ui.tableResult->setItem(kAmpRow, 2, new QTableWidgetItem(QString()));
+
+    clearTable();
+}
+
+void SelfTestDialog::clearTable()
+{
+    ui.tableResult->setItem(kFreqRow, 0, new QTableWidgetItem());
+    ui.tableResult->setItem(kAmpRow, 0, new QTableWidgetItem());
+    ui.tableResult->setItem(kFreqRow, 1, new QTableWidgetItem());
+    ui.tableResult->setItem(kAmpRow, 1, new QTableWidgetItem());
+    ui.tableResult->setItem(kFreqRow, 2, new QTableWidgetItem());
+    ui.tableResult->setItem(kAmpRow, 2, new QTableWidgetItem());
 }

@@ -223,6 +223,20 @@ void PlotController::resetGraphs()
     m_curveCount = 0;
 }
 
+bool PlotController::hasCurves() const
+{
+    if (m_plot == nullptr)
+        return false;
+
+    for (int i = 0; i < m_plot->graphCount(); ++i) {
+        const QCPGraph *graph = m_plot->graph(i);
+        // clear() 之后留下的隐藏空曲线不算
+        if (graph->visible() && !graph->data()->isEmpty())
+            return true;
+    }
+    return false;
+}
+
 bool PlotController::exportImage(const QString &filePath)
 {
     if (m_plot == nullptr || filePath.isEmpty())

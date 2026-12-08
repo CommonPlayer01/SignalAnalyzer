@@ -1,14 +1,3 @@
-// ============================================================================
-// FFT 单元测试（GoogleTest）
-// 对应《测试用例表》中 FFT 相关的 4 个用例：
-//   1. 整周期正弦：谱峰频率与幅值正确；
-//   2. 与朴素 DFT 对拍：任意复数序列一致；
-//   3. 单位冲激：频谱平坦；
-//   4. Parseval：能量守恒。
-// 运行：
-//   本套件： build\Release\SignalCoreLibTests.exe --gtest_filter=FftTest.*
-// ============================================================================
-
 #include <gtest/gtest.h>
 
 #include "SignalCoreLib/Fft.h"
@@ -20,7 +9,6 @@
 #include <vector>
 
 using Complex = SignalCoreLib::Fft::Complex;
-
 
 TEST(FftTest, IntegerPeriodSinePeakFrequencyAndAmplitude) {
     const double fs = 256.0;
@@ -35,8 +23,7 @@ TEST(FftTest, IntegerPeriodSinePeakFrequencyAndAmplitude) {
         x[i] = Complex(samples[i], 0.0);
 
     Fft::forward(x);
-
-    // k0 = 4 * <delta>f 频点 k0 = f0 * n / fs，幅值 = amplitude * n / 2（单边谱放大）。
+    // 未归一化的 FFT：整周期正弦在频点 k0 = f0*n/fs 处幅值为 A*n/2
     const std::size_t k0 = static_cast<std::size_t>(f0 * static_cast<double>(n) / fs);
     EXPECT_NEAR(std::abs(x[k0]), amplitude * static_cast<double>(n) / 2.0, 1e-6);
 }
@@ -63,7 +50,7 @@ TEST(FftTest, AgainstNaiveDft) {
 TEST(FftTest, ImpulseHasFlatSpectrum) {
     const std::size_t n = 128;
     std::vector<Complex> x(n, Complex(0.0, 0.0));
-    x[0] = Complex(1.0, 0.0); // 单位冲激
+    x[0] = Complex(1.0, 0.0);
 
     Fft::forward(x);
 
@@ -89,7 +76,5 @@ TEST(FftTest, ParsevalEnergyConservation) {
     double freqEnergy = 0.0;
     for (const auto &v : x)
         freqEnergy += std::norm(v);
-
-    // Parseval：Σ|x|² = (1/N) Σ|X|²（未归一化的正向 FFT）。
     EXPECT_NEAR(timeEnergy, freqEnergy / static_cast<double>(n), 1e-9);
 }

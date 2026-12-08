@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SelfTestDialog</class>
+ <widget class="QDialog" name="SelfTestDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>440</width>
+    <height>393</height>
+   </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>440</width>
+    <height>0</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>自验：理论 vs 检测</string>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <item>
+    <layout class="QFormLayout" name="paramForm">
+     <item row="0" column="0">
+      <widget class="QLabel" name="lblFreq">
+       <property name="text">
+        <string>频率 f</string>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="QDoubleSpinBox" name="spinFreq">
+       <property name="maximum">
+        <double>1000000.000000000000000</double>
+       </property>
+       <property name="decimals">
+        <number>3</number>
+       </property>
+       <property name="suffix">
+        <string> Hz</string>
+       </property>
+       <property name="value">
+        <double>128.000000000000000</double>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="0">
+      <widget class="QLabel" name="lblAmp">
+       <property name="text">
+        <string>幅值 A</string>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="1">
+      <widget class="QDoubleSpinBox" name="spinAmp">
+       <property name="maximum">
+        <double>1000000.000000000000000</double>
+       </property>
+       <property name="decimals">
+        <number>3</number>
+       </property>
+       <property name="value">
+        <double>1.000000000000000</double>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="0">
+      <widget class="QLabel" name="lblFs">
+       <property name="text">
+        <string>采样率 fs</string>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="1">
+      <widget class="QDoubleSpinBox" name="spinFs">
+       <property name="minimum">
+        <double>1.000000000000000</double>
+       </property>
+       <property name="maximum">
+        <double>10000000.000000000000000</double>
+       </property>
+       <property name="decimals">
+        <number>3</number>
+       </property>
+       <property name="suffix">
+        <string> Hz</string>
+       </property>
+       <property name="value">
+        <double>1024.000000000000000</double>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="0">
+      <widget class="QLabel" name="lblN">
+       <property name="text">
+        <string>点数 N</string>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="1">
+      <widget class="QSpinBox" name="spinN">
+       <property name="minimum">
+        <number>4</number>
+       </property>
+       <property name="maximum">
+        <number>16777216</number>
+       </property>
+       <property name="value">
+        <number>1024</number>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="btnLayout">
+     <item>
+      <widget class="QPushButton" name="btnGenerate">
+       <property name="text">
+        <string>生成并检测</string>
+       </property>
+       <property name="default">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QCheckBox" name="chkOverlay">
+       <property name="text">
+        <string>叠加到主图</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="btnSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QTableWidget" name="tableResult">
+     <property name="editTriggers">
+      <set>QAbstractItemView::NoEditTriggers</set>
+     </property>
+     <column>
+      <property name="text">
+       <string>理论值</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>检测值</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>偏差</string>
+      </property>
+     </column>
+     <row>
+      <property name="text">
+       <string>频率 (Hz)</string>
+      </property>
+     </row>
+     <row>
+      <property name="text">
+       <string>幅值</string>
+      </property>
+     </row>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="lblHint">
+     <property name="styleSheet">
+      <string notr="true">color:#5F6368;font-size:12px;</string>
+     </property>
+     <property name="text">
+      <string>提示：整周期参数（f = k·fs/N）检测最精确；非整周期会出现偏差，这正体现了频谱泄漏的影响。</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <layoutdefault spacing="6" margin="11"/>
+ <resources/>
+ <connections/>
+</ui>

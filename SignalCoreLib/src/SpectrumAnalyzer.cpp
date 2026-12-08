@@ -24,17 +24,13 @@ std::vector<double> SpectrumAnalyzer::frequencyAxis(double fs, std::size_t fftSi
 Spectrum SpectrumAnalyzer::computeSpectrum(const SignalData& data, const IWindow* window, bool power) {
     const std::size_t nRaw = data.size();
     const std::size_t nFft = nextPowerOfTwo(nRaw);
-
-    // 准备 FFT 输入：拷贝并零填充至 2 的整数次幂。
     std::vector<Fft::Complex> buf(nFft, Fft::Complex(0.0, 0.0));
     for (std::size_t i = 0; i < nRaw; ++i) {
         buf[i] = Fft::Complex(data.at(i), 0.0);
     }
 
-    // 加窗（仅作用于频谱计算）。
     double correction = 1.0;
     if (window != nullptr) {
-        // 将实数序列转出、加窗、转回。
         std::vector<double> realPart(nRaw);
         for (std::size_t i = 0; i < nRaw; ++i) {
             realPart[i] = buf[i].real();
@@ -47,16 +43,13 @@ Spectrum SpectrumAnalyzer::computeSpectrum(const SignalData& data, const IWindow
     }
 
     Fft::forward(buf);
-
-    // 单边谱：k = 0..nFft/2。
     Spectrum spec;
     spec.frequencies = frequencyAxis(data.sampleRate(), nFft);
 
     const std::size_t half = nFft / 2;
     spec.magnitudes.reserve(half + 1);
 
-    // 幅值谱归一化：2/N 恢复正弦幅值（DC 与 Nyquist 乘 1，其余乘 2），
-    // 再叠加窗函数校正因子。
+    // 单边谱：2/N 归一化恢复正弦幅值，直流和 Nyquist 分量只乘 1/N；再乘窗的校正因子
     for (std::size_t k = 0; k <= half; ++k) {
         double mag = std::abs(buf[k]);
         double norm;
@@ -67,8 +60,8 @@ Spectrum SpectrumAnalyzer::computeSpectrum(const SignalData& data, const IWindow
         }
         norm *= correction;
 
+        // 自功率谱 = 幅值谱模平方
         if (power) {
-            // 自功率谱 = 幅值谱模平方（LMS 3.2 节）。
             spec.magnitudes.push_back(norm * norm);
         } else {
             spec.magnitudes.push_back(norm);

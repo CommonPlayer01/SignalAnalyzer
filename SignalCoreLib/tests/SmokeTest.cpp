@@ -1,11 +1,3 @@
-// ============================================================================
-// SignalCoreLib 调用冒烟测试（控制台程序，无 Qt / 无第三方测试框架依赖）
-// ----------------------------------------------------------------------------
-// 目的：验证静态库可被正常链接，且对外接口能被成功调用并返回正确结果。
-// 覆盖：Fft、WindowFactory、SpectrumAnalyzer、RmsCalculator、SignalReader。
-// 运行：ctest --test-dir <build> -C Release  或直接执行 SignalCoreLibSmokeTest.exe
-// ============================================================================
-
 #include "SignalCoreLib/Fft.h"
 #include "SignalCoreLib/IWindow.h"
 #include "SignalCoreLib/RmsCalculator.h"
@@ -61,7 +53,6 @@ int main()
 {
     using namespace SignalCoreLib;
 
-    // 1) FFT 正反变换往返。
     {
         std::vector<Fft::Complex> buffer(64);
         for (std::size_t i = 0; i < buffer.size(); ++i) {
@@ -82,7 +73,6 @@ int main()
         check("Fft::forward + Fft::inverse roundtrip", maxError < 1e-9, detail);
     }
 
-    // 2) 窗函数工厂。
     {
         const auto rect = WindowFactory::create("rect");
         const auto hann = WindowFactory::create("hann");
@@ -94,7 +84,6 @@ int main()
               rect != nullptr && hann != nullptr && !names.empty(), detail);
     }
 
-    // 3) 幅值谱：谱峰频率与幅值恢复。
     {
         const double fs = 256.0;
         const std::size_t n = 64;
@@ -115,7 +104,6 @@ int main()
               detail);
     }
 
-    // 4) 汉宁窗幅值校正。
     {
         const double fs = 256.0;
         const std::size_t n = 64;
@@ -134,7 +122,6 @@ int main()
               detail);
     }
 
-    // 5) 有效值。
     {
         const double rms = RmsCalculator::compute(makeSine(2560.0, 4096, 50.0, 10.0));
         char detail[128] = {};
@@ -143,13 +130,10 @@ int main()
         check("RmsCalculator::compute", std::fabs(rms - 10.0 / std::sqrt(2.0)) < 1e-6, detail);
     }
 
-    // 6) 文本解析（坏行线性插值填补，保持等间隔采样）。
     {
+        // bad-line 在 2.0 和 4.0 之间，按等间隔插值成 3.0；样本数是 4 而不是 3
         const std::string text = "fs=2560,N=4096\n1.0\n2.0\nbad-line\n4.0\n";
         const ReadResult result = SignalReader::parse(text);
-
-        // 坏行 bad-line 位于 2.0 与 4.0 之间，按等间隔线性插值为 3.0；
-        // 样本数 = 非空数据行总数（含插值填补的坏行），而非「跳过坏行」后的 3。
         const bool interpOk = result.ok && result.data.size() == 4
                               && result.skippedLines == 1
                               && std::fabs(result.data.sampleRate() - 2560.0) < 1e-9

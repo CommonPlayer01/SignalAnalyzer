@@ -5,17 +5,20 @@
 #   src/     —— 源文件
 #   本目录   —— CMakeLists.txt 与 .ui / .qrc 资源
 
-# ---- 生成 ui_MainWindow.h（由 .ui 文件）----
-# .ui 引用了自定义控件 QCustomPlot，需要在 uic 阶段能找到 qcustomplot.h
-set(UI_FILE ${CMAKE_CURRENT_SOURCE_DIR}/MainWindow.ui)
+# ---- 生成 ui_MainWindow.h / ui_SelfTestDialog.h（由 .ui 文件）----
+# MainWindow.ui 引用了自定义控件 QCustomPlot，需要在 uic 阶段能找到 qcustomplot.h
+set(UI_FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/MainWindow.ui
+    ${CMAKE_CURRENT_SOURCE_DIR}/SelfTestDialog.ui
+)
 
 # Qt5 用 qt5_wrap_ui，Qt6 用 qt6_wrap_ui（需额外指定 include 路径以解析自定义控件）
 if(${QT_PKG} STREQUAL "Qt6")
     set(UI_HEADERS "")
-    qt6_wrap_ui(UI_HEADERS ${UI_FILE})
+    qt6_wrap_ui(UI_HEADERS ${UI_FILES})
 else()
     set(UI_HEADERS "")
-    qt5_wrap_ui(UI_HEADERS ${UI_FILE})
+    qt5_wrap_ui(UI_HEADERS ${UI_FILES})
 endif()
 
 # ---- 生成 qrc_SignalAnalyzer.cpp（由 .qrc 文件）----

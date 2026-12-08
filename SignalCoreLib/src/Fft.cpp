@@ -7,7 +7,7 @@ namespace SignalCoreLib {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
-}
+} // namespace
 
 bool Fft::isPowerOfTwo(std::size_t n) {
     return n > 0 && (n & (n - 1)) == 0;
@@ -19,7 +19,7 @@ void Fft::transform(std::vector<Complex>& a, bool inverse) {
         return;
     }
 
-    // 位反转置换（迭代实现，避免递归栈开销）。
+    // 位反转置换
     for (std::size_t i = 1, j = 0; i < n; ++i) {
         std::size_t bit = n >> 1;
         for (; j & bit; bit >>= 1) {
@@ -31,7 +31,7 @@ void Fft::transform(std::vector<Complex>& a, bool inverse) {
         }
     }
 
-    // 蝶形运算。
+    // 蝶形运算
     for (std::size_t len = 2; len <= n; len <<= 1) {
         const double angle = (inverse ? 1.0 : -1.0) * 2.0 * kPi / static_cast<double>(len);
         const Complex wlen(std::cos(angle), std::sin(angle));

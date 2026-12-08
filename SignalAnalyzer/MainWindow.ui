@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1159</width>
+    <width>1240</width>
     <height>650</height>
    </rect>
   </property>
@@ -104,26 +104,6 @@
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="lblPointLimit">
-        <property name="text">
-         <string>显示点数</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QSpinBox" name="spinPointLimit">
-        <property name="toolTip">
-         <string>只显示前 N 个显示点（0 表示显示全部）</string>
-        </property>
-        <property name="specialValueText">
-         <string>100</string>
-        </property>
-        <property name="maximum">
-         <number>100000000</number>
-        </property>
-       </widget>
-      </item>
-      <item>
        <spacer name="horizontalSpacer">
         <property name="orientation">
          <enum>Qt::Horizontal</enum>
@@ -155,7 +135,7 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>1159</width>
+     <width>1240</width>
      <height>23</height>
     </rect>
    </property>

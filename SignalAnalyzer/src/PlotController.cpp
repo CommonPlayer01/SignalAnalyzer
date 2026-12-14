@@ -22,6 +22,7 @@ const QColor kPalette[] = {
 };
 constexpr int kPaletteSize = static_cast<int>(std::size(kPalette));
 
+// 结果没有带图例名时，按信号类型给的默认名称
 QString graphNameFor(SignalType type)
 {
     switch (type) {
@@ -32,6 +33,7 @@ QString graphNameFor(SignalType type)
     }
 }
 
+// 坐标轴标题随信号类型变化
 QString xLabelFor(SignalType type)
 {
     return type == SignalType::TimeDomain ? QStringLiteral("时间 (s)")
@@ -67,6 +69,7 @@ void PlotController::setVisiblePoints(int points)
     m_plot->replot();
 }
 
+// 按下标取曲线：这个位置上已经有就复用，没有才 addGraph；颜色按下标循环取
 QCPGraph *PlotController::acquireGraph()
 {
     if (m_plot == nullptr)
@@ -83,6 +86,7 @@ QCPGraph *PlotController::acquireGraph()
     return graph;
 }
 
+// 替换成单条曲线：先清空，再叠加这一条
 void PlotController::setResult(const ComputeResult &result)
 {
     // resetGraphs 不重绘，后面 appendResult 会整体画一次
@@ -90,6 +94,7 @@ void PlotController::setResult(const ComputeResult &result)
     appendResult(result);
 }
 
+// 叠加一条曲线。只画降采样后的 display 数据，坐标轴按全部曲线重新适配
 void PlotController::appendResult(const ComputeResult &result)
 {
     if (m_plot == nullptr)
@@ -160,6 +165,7 @@ bool PlotController::removeGraphs(const QString &label, bool keepMatching)
     if (m_curveCount < 0)
         m_curveCount = 0;
 
+    // 删除后颜色重新按顺序分配，和曲线下标保持对应
     for (int i = 0; i < m_curveCount && i < m_plot->graphCount(); ++i)
         m_plot->graph(i)->setPen(QPen(kPalette[i % kPaletteSize], 1.5));
 
@@ -200,6 +206,7 @@ void PlotController::fitAxes()
         m_plot->xAxis->setRange(lower, upper);
 }
 
+// 清空全部曲线并立即重绘
 void PlotController::clear()
 {
     if (m_plot == nullptr)
@@ -214,6 +221,7 @@ void PlotController::resetGraphs()
     if (m_plot == nullptr)
         return;
 
+    // 曲线对象留着给 acquireGraph 复用，这里只清数据、隐藏、移出图例
     for (int i = 0; i < m_plot->graphCount(); ++i) {
         m_plot->graph(i)->data()->clear();
         m_plot->graph(i)->setName(QString());

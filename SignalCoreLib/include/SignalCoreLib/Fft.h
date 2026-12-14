@@ -11,11 +11,15 @@ class Fft {
 public:
     using Complex = std::complex<double>;
 
+    // 原地正向变换，不做 1/N 归一化：幅值为 A 的整周期正弦，
+    // 在对应频点上得到的模是 A*N/2
     static void forward(std::vector<Complex>& a);
 
+    // 原地逆向变换，内部已除以 N，forward 之后再 inverse 能还原原序列
     static void inverse(std::vector<Complex>& a);
 
 private:
+    // 正反变换共用同一套流程，只是旋转因子的符号和是否除以 N 不同
     static void transform(std::vector<Complex>& a, bool inverse);
     static bool isPowerOfTwo(std::size_t n);
 };

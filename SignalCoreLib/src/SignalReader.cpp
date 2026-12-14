@@ -11,6 +11,7 @@ namespace SignalCoreLib {
 
 namespace {
 
+// 去掉首尾的空白字符（空格、制表符、回车、换行）
 std::string trim(const std::string& s) {
     const auto first = s.find_first_not_of(" \t\r\n");
     if (first == std::string::npos) {
@@ -52,6 +53,7 @@ std::optional<double> parseSampleRate(const std::string& line) {
 }
 } // namespace
 
+// 解析失败时 ok 为 false，error 说明原因；成功时坏行已经插值补齐
 ReadResult SignalReader::parse(const std::string& text) {
     ReadResult result;
     std::stringstream ss(text);
@@ -118,6 +120,7 @@ ReadResult SignalReader::parse(const std::string& text) {
     return result;
 }
 
+// 先把整个文件读进内存，再交给 parse
 ReadResult SignalReader::readFile(const std::string& path) {
     std::ifstream in(path);
     if (!in.is_open()) {
@@ -130,6 +133,7 @@ ReadResult SignalReader::readFile(const std::string& path) {
     return parse(ss.str());
 }
 
+// probeFile 的内存版本，判定规则相同
 ProbeResult SignalReader::probe(const std::string& text) {
     ProbeResult result;
     std::stringstream ss(text);
@@ -153,6 +157,7 @@ ProbeResult SignalReader::probe(const std::string& text) {
     return result;
 }
 
+// 逐行读文件，读到第一个非空的数据行就返回，大文件也只读开头几行
 ProbeResult SignalReader::probeFile(const std::string& path) {
     ProbeResult result;
     std::ifstream in(path);

@@ -1,3 +1,22 @@
+# ---------------------------------------------------------------------------
+# 信号分析器：读取 txt 格式的采样数据，显示时域波形、幅值谱和自功率谱。
+#
+# 三个 target：
+#   SignalCoreLib   核心算法静态库（FFT / 窗函数 / 谱分析 / 有效值 / 文件读取），不依赖 Qt
+#   qcustomplot     第三方绘图库，静态库（third_party/qcustomplot）
+#   SignalAnalyzer  主程序，链接上面两个库
+#
+# 目录：
+#   SignalCoreLib/   核心算法库，tests/ 是它的冒烟测试和单元测试
+#   SignalAnalyzer/  主程序，含 include/ src/ 和 .ui / .qrc
+#   samples/         测试数据：首行 "fs=...,N=..."，之后每行一个采样值
+#   third_party/     第三方库
+#
+# 配置 / 构建 / 测试用 CMakePresets.json 里的预设（需要 CMake 3.21 以上）：
+#   cmake --preset vs142
+#   cmake --build --preset vs142-release
+#   ctest --preset vs142-test
+# ---------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.16)
 
 project(SignalAnalyzer
@@ -45,7 +64,8 @@ if(MSVC)
     endif()
 endif()
 
-# 测试：顶层启用 CTest（SignalCoreLib 冒烟测试与 SignalAnalyzer 自检均注册为测试项）
+# 测试：顶层启用 CTest，子目录里注册的测试才能用 ctest 运行
+# （目前注册的是 SignalCoreLib 的冒烟测试 SignalCoreLibSmokeTest）
 include(CTest)
 
 # 子目录

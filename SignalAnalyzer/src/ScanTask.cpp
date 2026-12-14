@@ -11,6 +11,7 @@
 
 namespace {
 
+// 读文件失败的三类原因，用来决定填哪个 ScanError
 enum class ReadErrorKind { MissingFs, Empty, Other };
 
 // 靠错误文本区分原因，免得为此改 SignalCore 的接口
@@ -45,6 +46,8 @@ bool ScanTask::isStale(quint64 generation) const
     return m_generation->load(std::memory_order_relaxed) != generation;
 }
 
+// 在扫描线程里执行。只列出文件夹下一层的 *.txt（不进子目录），按文件名排序，
+// 逐个做轻量校验；每处理一个文件之前都检查一次请求是否过期
 void ScanTask::onScanRequest(const QString &folder, quint64 generation)
 {
     ScanResult result;

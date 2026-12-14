@@ -370,3 +370,5 @@ export/
 
 .trae-html-share-packages
 SignalAnalyzer-DataFlow.html
+
+.vscode/

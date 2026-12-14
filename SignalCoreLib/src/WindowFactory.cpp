@@ -5,6 +5,7 @@ namespace SignalCoreLib {
 
 namespace {
 
+// 每种内置窗对应一个工厂
 class RectWindowFactory : public IWindowFactory {
 public:
     std::unique_ptr<IWindow> createWindow() const override {
@@ -20,11 +21,14 @@ public:
 };
 } // namespace
 
+// 注册表是函数内的静态对象，第一次调用时才构造，
+// 不受各编译单元之间静态初始化先后顺序的影响
 std::unordered_map<std::string, std::unique_ptr<IWindowFactory>>& WindowFactory::registry() {
     static std::unordered_map<std::string, std::unique_ptr<IWindowFactory>> reg;
     return reg;
 }
 
+// 工厂为空或名称已被占用都返回 false，注册表保持不变
 bool WindowFactory::registerFactory(const std::string& name, std::unique_ptr<IWindowFactory> factory) {
     if (!factory) {
         return false;
@@ -46,6 +50,7 @@ std::unique_ptr<IWindow> WindowFactory::create(const std::string& name) {
     return it->second->createWindow();
 }
 
+// 顺序取决于 unordered_map，不保证稳定
 std::vector<std::string> WindowFactory::names() {
     std::vector<std::string> result;
     const auto& reg = registry();

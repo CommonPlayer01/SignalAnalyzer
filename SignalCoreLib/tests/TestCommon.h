@@ -1,3 +1,4 @@
+// 单元测试（SignalCoreLibTests）共用的工具：常量、伪随机数、参考 DFT、测试信号
 #pragma once
 
 #include "SignalCoreLib/Fft.h"
@@ -12,6 +13,7 @@ namespace SignalCoreLibTest {
 
 inline constexpr double kPi = 3.14159265358979323846;
 
+// 线性同余伪随机数，取值范围 [-1, 1]；种子固定则序列固定
 inline double pseudoRandom(unsigned long& seed) {
     seed = seed * 1103515245UL + 12345UL;
     return static_cast<double>((seed >> 8) % 2001) / 1000.0 - 1.0;

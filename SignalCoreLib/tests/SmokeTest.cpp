@@ -1,3 +1,5 @@
+// 调用冒烟测试：不依赖测试框架，直接调用 SignalCoreLib 的公开接口，
+// 逐项打印 PASS / FAIL，全部通过时进程返回 0。已注册到 CTest
 #include "SignalCoreLib/Fft.h"
 #include "SignalCoreLib/IWindow.h"
 #include "SignalCoreLib/RmsCalculator.h"
@@ -20,6 +22,7 @@ constexpr double kPi = 3.14159265358979323846;
 
 int g_failures = 0;
 
+// 打印一项检查结果，失败时累加计数
 void check(const char *name, bool pass, const char *detail)
 {
     std::printf("[%s] %-42s %s\n", pass ? "PASS" : "FAIL", name, detail);
@@ -37,6 +40,7 @@ std::vector<double> makeSine(double fs, std::size_t n, double f0, double amplitu
     return samples;
 }
 
+// 跳过直流分量找谱峰
 std::size_t findPeak(const SignalCoreLib::Spectrum &spectrum)
 {
     std::size_t peak = 0;
@@ -85,6 +89,8 @@ int main()
     }
 
     {
+        // 幅值谱：fs=256、N=64 时频点间隔 4 Hz，f0=16 Hz 恰好落在频点上，
+        // 谱峰的频率和幅值都应该准确
         const double fs = 256.0;
         const std::size_t n = 64;
         const double f0 = 16.0;
@@ -105,6 +111,7 @@ int main()
     }
 
     {
+        // 汉宁窗：谱峰乘校正因子后应恢复真实幅值；有限点数会带来误差，容差取 5%
         const double fs = 256.0;
         const std::size_t n = 64;
         const double amplitude = 5.0;
@@ -123,6 +130,7 @@ int main()
     }
 
     {
+        // 有效值：幅值为 10 的整周期正弦，有效值应为 10/√2
         const double rms = RmsCalculator::compute(makeSine(2560.0, 4096, 50.0, 10.0));
         char detail[128] = {};
         std::snprintf(detail, sizeof(detail), "rms=%.6f, expected=%.6f",

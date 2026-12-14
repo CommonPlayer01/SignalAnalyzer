@@ -4,6 +4,7 @@
 #include <QTableWidgetItem>
 
 namespace {
+// 结果表的行号：第 0 行是频率，第 1 行是幅值
 constexpr int kFreqRow = 0;
 constexpr int kAmpRow = 1;
 } // namespace
@@ -17,9 +18,12 @@ SelfTestDialog::SelfTestDialog(QWidget *parent)
     ui.tableResult->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     ui.tableResult->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 
+    // 对话框只负责收参数和显示结果，真正的计算由主窗口完成
     connect(ui.btnGenerate, &QPushButton::clicked, this, &SelfTestDialog::onGenerateClicked);
 }
 
+// 先把理论值填进表格，检测值一栏写“检测中…”，等主窗口回传结果；
+// 这期间禁用按钮，避免重复提交
 void SelfTestDialog::onGenerateClicked()
 {
     m_theoryFreq = ui.spinFreq->value();
@@ -42,6 +46,7 @@ void SelfTestDialog::applyDetection(double detFreq, double detMag)
 {
     ui.btnGenerate->setEnabled(true);
 
+    // 偏差 = 检测值 - 理论值
     const double freqErr = detFreq - m_theoryFreq;
     const double ampErr = detMag - m_theoryAmp;
 
@@ -62,6 +67,7 @@ void SelfTestDialog::reportFailure(const QString &error)
     clearTable();
 }
 
+// 清空结果表的全部单元格
 void SelfTestDialog::clearTable()
 {
     ui.tableResult->setItem(kFreqRow, 0, new QTableWidgetItem());

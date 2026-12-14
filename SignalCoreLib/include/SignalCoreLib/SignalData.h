@@ -6,6 +6,7 @@
 
 namespace SignalCoreLib {
 
+// 一段时域信号：采样率 fs（Hz）和按时间先后排列的样本点
 class SignalData {
 public:
     SignalData() = default;

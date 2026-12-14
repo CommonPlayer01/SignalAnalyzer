@@ -9,17 +9,21 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 } // namespace
 
+// 2 的幂只有最高位是 1，所以 n & (n-1) 一定为 0
 bool Fft::isPowerOfTwo(std::size_t n) {
     return n > 0 && (n & (n - 1)) == 0;
 }
 
+// 迭代版的 Cooley-Tukey：先把下标按位反转重排，再从短到长逐级做蝶形合并。
+// 要求 n 是 2 的幂。逆变换只是旋转因子取共轭，最后再统一除以 N
 void Fft::transform(std::vector<Complex>& a, bool inverse) {
     const std::size_t n = a.size();
     if (n <= 1) {
         return;
     }
 
-    // 位反转置换
+    // 位反转置换：把 a[i] 换到下标为 i 的位反转数的位置上
+    // j 是位反转后的计数器，每轮加 1：从最高位起把连续的 1 清零，再把遇到的第一个 0 置 1
     for (std::size_t i = 1, j = 0; i < n; ++i) {
         std::size_t bit = n >> 1;
         for (; j & bit; bit >>= 1) {
@@ -31,7 +35,8 @@ void Fft::transform(std::vector<Complex>& a, bool inverse) {
         }
     }
 
-    // 蝶形运算
+    // 蝶形运算：每一级把长度为 len 的段的前后两半合并。
+    // wlen 是这一级的旋转因子，w 从 1 开始逐点乘 wlen，得到它的各次幂
     for (std::size_t len = 2; len <= n; len <<= 1) {
         const double angle = (inverse ? 1.0 : -1.0) * 2.0 * kPi / static_cast<double>(len);
         const Complex wlen(std::cos(angle), std::sin(angle));
@@ -47,6 +52,7 @@ void Fft::transform(std::vector<Complex>& a, bool inverse) {
         }
     }
 
+    // 逆变换除以 N，和 forward 配对后能还原原序列
     if (inverse) {
         for (auto& x : a) {
             x /= static_cast<double>(n);

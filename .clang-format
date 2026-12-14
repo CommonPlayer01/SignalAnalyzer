@@ -1,0 +1,26 @@
+---
+Language: Cpp
+BasedOnStyle: WebKit
+Standard: c++17
+IndentWidth: 4
+TabWidth: 4
+UseTab: Always
+ColumnLimit: 100
+BreakBeforeBraces: Allman
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+PointerAlignment: Right
+SpaceBeforeParens: ControlStatements
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve
+AlignAfterOpenBracket: Align
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+MaxEmptyLinesToKeep: 1
+# Qt 常用命名/宏不参与排序与断开
+StatementMacros:
+  - Q_UNUSED
+  - QT_REQUIRE_VERSION
+...

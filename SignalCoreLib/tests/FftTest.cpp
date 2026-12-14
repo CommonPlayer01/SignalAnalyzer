@@ -28,6 +28,7 @@ TEST(FftTest, IntegerPeriodSinePeakFrequencyAndAmplitude) {
     EXPECT_NEAR(std::abs(x[k0]), amplitude * static_cast<double>(n) / 2.0, 1e-6);
 }
 
+// 和朴素 DFT 的结果逐点对比
 TEST(FftTest, AgainstNaiveDft) {
     const std::size_t n = 64;
     unsigned long seed = 12345UL;
@@ -47,6 +48,7 @@ TEST(FftTest, AgainstNaiveDft) {
         EXPECT_NEAR(std::abs(y[k] - ref[k]), 0.0, 1e-9);
 }
 
+// 单位脉冲的频谱是平坦的：每个频点的模都相等
 TEST(FftTest, ImpulseHasFlatSpectrum) {
     const std::size_t n = 128;
     std::vector<Complex> x(n, Complex(0.0, 0.0));
@@ -59,6 +61,7 @@ TEST(FftTest, ImpulseHasFlatSpectrum) {
         EXPECT_NEAR(std::abs(x[k]), target, 1e-9);
 }
 
+// 能量守恒：未归一化的 FFT 之后，频域总能量是时域的 N 倍
 TEST(FftTest, ParsevalEnergyConservation) {
     const std::size_t n = 256;
     unsigned long seed = 98765UL;

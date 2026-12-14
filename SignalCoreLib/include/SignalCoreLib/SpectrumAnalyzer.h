@@ -11,18 +11,24 @@
 
 namespace SignalCoreLib {
 
+// 单边谱：frequencies 和 magnitudes 等长，第 k 个点对应频率 fs*k/fftSize，
+// 第 0 个点是直流，最后一个是 Nyquist 频率
 struct Spectrum {
     std::vector<double> frequencies; // Hz
-    std::vector<double> magnitudes;
+    std::vector<double> magnitudes; // 幅值谱是线性幅值，自功率谱是它的平方
 };
 
 // 幅值谱和自功率谱，都是单边谱；window 传 nullptr 等同矩形窗
+// FFT 点数取不小于样本数的最小 2 次幂，样本不足的部分在末尾补零
 class SpectrumAnalyzer {
 public:
+    // 线性幅值谱：整周期正弦在谱峰处读到的就是它的幅值
     static Spectrum amplitudeSpectrum(const SignalData& data, const IWindow* window);
 
+    // 自功率谱：幅值谱的平方
     static Spectrum powerSpectrum(const SignalData& data, const IWindow* window);
 
+    // 单边谱的频率轴：从 0 到 fs/2，共 fftSize/2 + 1 个点，间隔 fs/fftSize
     static std::vector<double> frequencyAxis(double fs, std::size_t fftSize);
 
     // 不小于 n 的最小 2 次幂

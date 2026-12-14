@@ -26,6 +26,7 @@ public:
     // 名称不存在时返回 nullptr
     static std::unique_ptr<IWindow> create(const std::string& name);
 
+    // 已注册的全部名称，顺序不固定
     static std::vector<std::string> names();
 
 private:

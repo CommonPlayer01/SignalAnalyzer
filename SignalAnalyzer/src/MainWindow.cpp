@@ -12,6 +12,8 @@
 #include "ScanTask.h"
 #include <QMetaType>
 
+// 顺序有讲究：先有界面才能建 PlotController；makeConnection 放在最后，
+// 这样往下拉框里填项时不会触发槽函数，连接时任务对象也已经创建好
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
@@ -27,9 +29,10 @@ MainWindow::MainWindow(QWidget *parent)
     makeConnection();
 }
 
+// 连接界面控件和任务对象的信号
 void MainWindow::makeConnection()
 {
-    //ui->mainwindow
+    // 界面控件 -> 主窗口
     connect(ui.btnImportFolder, &QPushButton::clicked, this, &MainWindow::onImportFolder);
     connect(ui.comboFile, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::onFileChanged);
     connect(ui.comboSignal, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::onSignalChanged);
@@ -38,11 +41,13 @@ void MainWindow::makeConnection()
     connect(ui.btnSelfTest, &QPushButton::clicked, this, &MainWindow::onOpenSelfTest);
     connect(ui.btnExportImage, &QPushButton::clicked,this, &MainWindow::onExportImage);
     connect(ui.chkOverlay, &QCheckBox::toggled,this, &MainWindow::onOverlayToggled);
-    //task->mainwindow
+    // 任务对象 -> 主窗口。信号在工作线程里发出，接收对象 this 在主线程，
+    // Qt 会自动改用排队连接，槽函数在主线程执行
     connect(m_computeTask, &ComputeTask::computeFinished, this, &MainWindow::onComputeFinished);
     connect(m_scanTask, &ScanTask::scanFinished, this, &MainWindow::onScanFinished);
 }
 
+// 先让两个线程退出并等它们结束，再析构其他成员
 MainWindow::~MainWindow()
 {
     m_computeThread.quit();
@@ -58,12 +63,14 @@ void MainWindow::setupTasks()
     qRegisterMetaType<ComputeResult>("ComputeResult");
     qRegisterMetaType<ScanResult>("ScanResult");
 
+    // 代际号用 shared_ptr<atomic> 共享：主线程负责递增，任务对象在工作线程里只读
     m_computeGeneration = std::make_shared<std::atomic<std::uint64_t>>(0);
     m_scanGeneration = std::make_shared<std::atomic<std::uint64_t>>(0);
     m_computeTask = new ComputeTask(m_computeGeneration);
     m_scanTask = new ScanTask(m_scanGeneration);
     m_computeTask->moveToThread(&m_computeThread);
     m_scanTask->moveToThread(&m_scanThread);
+    // 任务对象是 new 出来的，没有 parent，等线程结束时再释放
     connect(&m_computeThread, &QThread::finished, m_computeTask, &QObject::deleteLater);
     connect(&m_scanThread, &QThread::finished, m_scanTask, &QObject::deleteLater);
 
@@ -74,6 +81,7 @@ void MainWindow::setupTasks()
 void MainWindow::initUI()
 {
     ui.setupUi(this);
+    // 支持鼠标拖动平移和滚轮缩放
     ui.plot->setInteraction(QCP::iRangeDrag, true);
     ui.plot->setInteraction(QCP::iRangeZoom, true);
 
@@ -81,6 +89,7 @@ void MainWindow::initUI()
     ui.plot->setPlottingHint(QCP::phFastPolylines, true);
     ui.plot->addGraph();
     ui.plot->graph(0)->setPen(QPen(QColor(30, 120, 200)));
+    // 图例放在右上角
     ui.plot->legend->setVisible(true);
     ui.plot->axisRect()->insetLayout()->setInsetAlignment(0, Qt::AlignTop | Qt::AlignRight);
     ui.plot->xAxis->setLabel(tr("时间 (s)"));
@@ -89,10 +98,12 @@ void MainWindow::initUI()
 
 void MainWindow::setupCombos()
 {
+    // 窗函数下拉框：显示名作文本，id 作 userData，取值用 currentData()
     for (const WindowDisplay& e : windowDisplayMap())
         ui.comboWindow->addItem(e.comboName, e.id);
 
-    // 顺序必须和 SignalType 枚举一致
+    // 信号类型下拉框，顺序必须和 SignalType 枚举一致
+    // （comboFile 不在这里填，它的内容在扫描完成后才加进去，见 onScanFinished）
     ui.comboSignal->addItem(tr("时域信号"));
     ui.comboSignal->addItem(tr("幅值谱（线性谱）"));
     ui.comboSignal->addItem(tr("自功率谱"));
@@ -100,6 +111,7 @@ void MainWindow::setupCombos()
 
 SignalType MainWindow::currentSignalType() const
 {
+    // 下拉框的下标就是枚举值
     return static_cast<SignalType>(ui.comboSignal->currentIndex());
 }
 
@@ -116,6 +128,8 @@ QString MainWindow::currentLabel() const
                                   ui.comboSignal->currentText());
 }
 
+// 可选的窗函数。id 要和 WindowFactory 里注册的名称一致；
+// 库里目前只实现了矩形窗和汉宁窗，汉明窗因此先注释掉
 const QVector<WindowDisplay>& MainWindow::windowDisplayMap()
 {
     static const QVector<WindowDisplay> map = {
@@ -126,6 +140,7 @@ const QVector<WindowDisplay>& MainWindow::windowDisplayMap()
     return map;
 }
 
+// 找不到对应项时按矩形窗处理，和 SignalCoreLib 把空名称当矩形窗的行为一致
 QString MainWindow::windowShortName(const QString& id)
 {
     for (const WindowDisplay& e : windowDisplayMap()) {
@@ -151,12 +166,15 @@ void MainWindow::updateSelfTestOverlayLock()
                                && !overlayChecked && !selfTestOpen);
 }
 
+// 选好文件夹后发起扫描，扫描在扫描线程里进行，结果由 onScanFinished 处理
 void MainWindow::onImportFolder()
 {
+    // 可执行文件在 <构建目录>/bin/<配置>/ 下，往上三级正好是源码目录里的 samples
     QString defaultDir = QDir(QCoreApplication::applicationDirPath()).filePath("../../../samples");
     const QString dir = QFileDialog::getExistingDirectory(this, tr("选择数据源文件夹"), m_dataFolder.isEmpty() ? defaultDir : m_dataFolder);
     if (dir.isEmpty())
         return;
+    // 重复导入同一个文件夹只做增量刷新；换了文件夹才清空已有内容
     const bool switchedFolder = (dir != m_dataFolder);
 
     if (switchedFolder) {
@@ -177,12 +195,15 @@ void MainWindow::onImportFolder()
     requestScan(dir);
 }
 
+// 把扫描结果并入下拉框：没见过的文件加进去，导入过的按签名判断内容有没有变，
+// 最后在状态栏给出统计
 void MainWindow::onScanFinished(quint64 generation, const ScanResult &result)
 {
     // 只处理最新一次导入的结果
     if (generation != m_scanGeneration->load(std::memory_order_relaxed))
         return;
 
+    // 记下扫描前有没有选中文件
     const bool hadSelection = !m_currentPath.isEmpty();
     int added = 0;
     int duplicates = 0;
@@ -252,6 +273,7 @@ void MainWindow::onScanFinished(quint64 generation, const ScanResult &result)
         requestCompute();
 }
 
+// 选中文件变了就重算；取消选中时清空主图
 void MainWindow::onFileChanged(int index)
 {
     if (index < 0 || index >= m_importedPaths.size()) {
@@ -265,6 +287,7 @@ void MainWindow::onFileChanged(int index)
     requestCompute();
 }
 
+// 切换信号类型：已有曲线全部作废，时域下不支持叠加，勾选会被取消
 void MainWindow::onSignalChanged(int index)
 {
     Q_UNUSED(index);
@@ -281,6 +304,7 @@ void MainWindow::onSignalChanged(int index)
         requestCompute();
 }
 
+// 窗函数变了就按当前选择重算
 void MainWindow::onWindowChanged(int index)
 {
     Q_UNUSED(index);
@@ -288,6 +312,7 @@ void MainWindow::onWindowChanged(int index)
         requestCompute();
 }
 
+// 按界面当前的选择（文件 / 信号类型 / 窗函数）组装请求并发起计算
 void MainWindow::requestCompute()
 {
     if (m_currentPath.isEmpty())
@@ -301,6 +326,8 @@ void MainWindow::requestCompute()
     requestCompute(request);
 }
 
+// 代际号先加 1：之前发出的请求即使算完，结果回到主线程也会被丢弃。
+// lambda 以 m_computeTask 为上下文对象排队执行，所以运行在计算线程里
 void MainWindow::requestCompute(const ComputeRequest &request)
 {
     const quint64 generation = ++(*m_computeGeneration);
@@ -309,6 +336,7 @@ void MainWindow::requestCompute(const ComputeRequest &request)
     }, Qt::QueuedConnection);
 }
 
+// 同 requestCompute，只是投递到扫描线程
 void MainWindow::requestScan(const QString &folder)
 {
     const quint64 generation = ++(*m_scanGeneration);
@@ -317,6 +345,7 @@ void MainWindow::requestScan(const QString &folder)
     }, Qt::QueuedConnection);
 }
 
+// 计算结果回到主线程：自验结果交给自验对话框，文件结果画到主图并在状态栏显示指标
 void MainWindow::onComputeFinished(quint64 generation, const ComputeResult &result)
 {
     // 只处理最新一次请求的结果
@@ -382,6 +411,7 @@ void MainWindow::onComputeFinished(quint64 generation, const ComputeResult &resu
     statusBar()->showMessage(message);
 }
 
+// 清空主图上的全部曲线，包括自验叠加上去的
 void MainWindow::onClearCurves()
 {
     m_plotController->clear();
@@ -390,6 +420,7 @@ void MainWindow::onClearCurves()
     m_selfTestDialog->clearTable();
 }
 
+// 勾选之后的新结果会直接叠加到已有曲线上，所以勾选时不用做别的
 void MainWindow::onOverlayToggled(bool checked)
 {
     updateSelfTestOverlayLock();
@@ -406,6 +437,7 @@ void MainWindow::onOverlayToggled(bool checked)
 }
 
 
+// 自验走和文件一样的计算流程，只是数据换成内置正弦，并且固定按幅值谱算
 void MainWindow::onSelfTestRequested(double freq, double amp, double fs, int n)
 {
     ComputeRequest request;
@@ -422,6 +454,7 @@ void MainWindow::onSelfTestRequested(double freq, double amp, double fs, int n)
     requestCompute(request);
 }
 
+// 自验对话框懒创建：第一次点“自验”才 new，关掉后不销毁，下次直接显示
 void MainWindow::onOpenSelfTest()
 {
     if (!m_selfTestDialog) {
@@ -434,12 +467,14 @@ void MainWindow::onOpenSelfTest()
     m_selfTestDialog->raise();
     m_selfTestDialog->activateWindow();
 
+    // 自验期间不能叠加，也不能切换信号类型
     if (ui.chkOverlay->isChecked())
         ui.chkOverlay->setChecked(false);
     updateSelfTestOverlayLock();
     ui.comboSignal->setEnabled(false);
 }
 
+// 对话框关闭（finished）后恢复界面，并撤掉自验曲线
 void MainWindow::onCloseSelfTest(){
     updateSelfTestOverlayLock();
     ui.comboSignal->setEnabled(true);
@@ -463,6 +498,7 @@ void MainWindow::removeSelfTestCurves()
 }
 
 
+// 把主图当前的画面存成图片
 void MainWindow::onExportImage()
 {
     // 图上没有曲线就不导出，也不弹保存对话框
@@ -471,6 +507,7 @@ void MainWindow::onExportImage()
         return;
     }
 
+    // 默认文件名是“数据文件名_信号类型_窗函数.png”，放在数据文件所在的目录
     QString defaultPath;
     if (!m_currentPath.isEmpty()) {
         const QFileInfo fi(m_currentPath);

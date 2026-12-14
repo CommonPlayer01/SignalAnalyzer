@@ -5,6 +5,7 @@
 
 namespace SignalCoreLib {
 
+// 有效值（均方根）：sqrt(Σx²/N)，空序列返回 0
 class RmsCalculator {
 public:
     static double compute(const std::vector<double>& samples) {

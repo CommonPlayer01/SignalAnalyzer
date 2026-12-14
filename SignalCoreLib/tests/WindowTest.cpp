@@ -32,6 +32,7 @@ TEST(WindowTest, HannCorrectionFactorRestoresAmplitude) {
     EXPECT_NEAR(spec.magnitudes[peak], a, 0.05 * a);
 }
 
+// 工厂按名称创建内置窗，未注册的名称返回 nullptr
 TEST(WindowTest, FactoryCreatesBuiltinWindowsByName) {
     const auto rect = WindowFactory::create("rect");
     const auto hann = WindowFactory::create("hann");
@@ -41,6 +42,7 @@ TEST(WindowTest, FactoryCreatesBuiltinWindowsByName) {
     EXPECT_STREQ(hann->name(), "hann");
     EXPECT_EQ(WindowFactory::create("unknown"), nullptr);
     const auto names = WindowFactory::names();
+    // 目前内置窗只有 rect / hann 两个，新增窗函数时要同步改这里
     EXPECT_EQ(names.size(), 2u);
     EXPECT_NE(std::find(names.begin(), names.end(), "rect"), names.end());
     EXPECT_NE(std::find(names.begin(), names.end(), "hann"), names.end());

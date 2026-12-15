@@ -162,9 +162,9 @@ void ComputeTask::onComputeRequest(const ComputeRequest &request, quint64 genera
                 : SignalCoreLib::SpectrumAnalyzer::powerSpectrum(data, window.get());
 
         result.fftSize = SignalCoreLib::SpectrumAnalyzer::nextPowerOfTwo(data.size());
-        // 从 k=1 开始找，跳过直流分量
-        std::size_t peak = 1;
-        for (std::size_t k = 1; k < spectrum.magnitudes.size(); ++k) {
+        // 从 k=1 开始找，跳过直流分量。谱只有直流一个点时（单样本）没有别的可选，峰就是它
+        std::size_t peak = spectrum.magnitudes.size() > 1 ? 1 : 0;
+        for (std::size_t k = peak + 1; k < spectrum.magnitudes.size(); ++k) {
             if (spectrum.magnitudes[k] > spectrum.magnitudes[peak])
                 peak = k;
         }

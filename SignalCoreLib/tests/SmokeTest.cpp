@@ -13,6 +13,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -78,6 +79,43 @@ int main()
     }
 
     {
+        // 点数不是 2 的幂必须被拒绝：基 2 算法硬算下去会越界写内存
+        std::vector<Fft::Complex> buffer(3, Fft::Complex(1.0, 0.0));
+        bool forwardRejected = false;
+        bool inverseRejected = false;
+        try {
+            Fft::forward(buffer);
+        } catch (const std::invalid_argument &) {
+            forwardRejected = true;
+        }
+        try {
+            Fft::inverse(buffer);
+        } catch (const std::invalid_argument &) {
+            inverseRejected = true;
+        }
+
+        // 合法点数（含空序列和单点）不能抛，正反变换之后要还原
+        bool validAccepted = true;
+        for (std::size_t n : {std::size_t(0), std::size_t(1), std::size_t(2), std::size_t(64)}) {
+            std::vector<Fft::Complex> ok(n, Fft::Complex(0.5, -0.25));
+            try {
+                Fft::forward(ok);
+                Fft::inverse(ok);
+            } catch (...) {
+                validAccepted = false;
+            }
+            for (const Fft::Complex &value : ok) {
+                validAccepted = validAccepted && std::fabs(value.real() - 0.5) < 1e-12
+                                && std::fabs(value.imag() + 0.25) < 1e-12;
+            }
+        }
+        check("Fft rejects non power-of-two sizes",
+              forwardRejected && inverseRejected && validAccepted,
+              forwardRejected && inverseRejected ? "size 3 throws std::invalid_argument"
+                                                 : "size 3 NOT rejected");
+    }
+
+    {
         const auto rect = WindowFactory::create("rect");
         const auto hann = WindowFactory::create("hann");
         const auto names = WindowFactory::names();
@@ -107,6 +145,31 @@ int main()
               spectrum.magnitudes.size() == n / 2 + 1
                   && std::fabs(spectrum.frequencies[peak] - f0) < 1e-9
                   && std::fabs(spectrum.magnitudes[peak] - amplitude) < 1e-6,
+              detail);
+    }
+
+    {
+        // 补零不改变幅值：N=1000 不是 2 的幂，会补零到 1024 点。
+        // f0=125 Hz 是整周期（第 125 个频点），补零后在 1024 点的频点上正好是第 128 个点
+        // （125*1024/1000），仍然落在频点上，谱峰读到的应该还是真实幅值
+        const double fs = 1000.0;
+        const std::size_t n = 1000;
+        const double f0 = 125.0;
+        const double amplitude = 2.0;
+
+        const SignalData data(fs, makeSine(fs, n, f0, amplitude));
+        const Spectrum spectrum = SpectrumAnalyzer::amplitudeSpectrum(data, nullptr);
+        const std::size_t peak = findPeak(spectrum);
+
+        char detail[160] = {};
+        std::snprintf(detail, sizeof(detail), "fftSize=%d, peak=%.3f Hz, amp=%.6f",
+                      static_cast<int>(SpectrumAnalyzer::nextPowerOfTwo(n)),
+                      spectrum.frequencies[peak],
+                      spectrum.magnitudes[peak]);
+        check("SpectrumAnalyzer: zero padding keeps amplitude",
+              spectrum.magnitudes.size() == 1024 / 2 + 1
+                  && std::fabs(spectrum.frequencies[peak] - f0) < 1e-9
+                  && std::fabs(spectrum.magnitudes[peak] - amplitude) < 1e-9,
               detail);
     }
 

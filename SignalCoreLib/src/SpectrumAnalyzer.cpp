@@ -54,14 +54,17 @@ Spectrum SpectrumAnalyzer::computeSpectrum(const SignalData& data, const IWindow
     const std::size_t half = nFft / 2; // Nyquist 频点的下标
     spec.magnitudes.reserve(half + 1);
 
-    // 单边谱：2/N 归一化恢复正弦幅值，直流和 Nyquist 分量只乘 1/N；再乘窗的校正因子
+    // 单边谱：2/N 归一化恢复正弦幅值，直流和 Nyquist 分量只乘 1/N；再乘窗的校正因子。
+    // N 必须是原始样本数 nRaw：补零只是在频域上把采样加密，并不增加信号能量，
+    // 拿 nFft 做分母会把补过零的信号的幅值整体压低 nRaw/nFft 倍
+    const double n = static_cast<double>(nRaw > 0 ? nRaw : 1); // 没有样本时幅值本来就是 0，这里只是避免除零
     for (std::size_t k = 0; k <= half; ++k) {
         double mag = std::abs(buf[k]);
         double norm;
         if (k == 0 || k == half) {
-            norm = mag / static_cast<double>(nFft);
+            norm = mag / n;
         } else {
-            norm = 2.0 * mag / static_cast<double>(nFft);
+            norm = 2.0 * mag / n;
         }
         norm *= correction;
 

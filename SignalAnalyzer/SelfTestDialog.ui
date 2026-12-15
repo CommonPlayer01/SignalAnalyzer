@@ -178,7 +178,7 @@
       <string notr="true">color:#5F6368;font-size:12px;</string>
      </property>
      <property name="text">
-      <string>提示：整周期参数（f = k·fs/N）检测最精确；非整周期会出现偏差，这正体现了频谱泄漏的影响。</string>
+        <string>提示：整周期参数（f = k·fs/N）且 N 为 2 的幂时检测最精确；N 不是 2 的幂时会末尾补零，谱峰略有偏差；非整周期的偏差体现了频谱泄漏。</string>
      </property>
      <property name="wordWrap">
       <bool>true</bool>

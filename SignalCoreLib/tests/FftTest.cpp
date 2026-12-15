@@ -6,8 +6,10 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <stdexcept>
 #include <vector>
 
+using namespace SignalCoreLib;
 using Complex = SignalCoreLib::Fft::Complex;
 
 TEST(FftTest, IntegerPeriodSinePeakFrequencyAndAmplitude) {
@@ -80,4 +82,29 @@ TEST(FftTest, ParsevalEnergyConservation) {
     for (const auto &v : x)
         freqEnergy += std::norm(v);
     EXPECT_NEAR(timeEnergy, freqEnergy / static_cast<double>(n), 1e-9);
+}
+
+// 点数不是 2 的幂必须被拒绝：基 2 算法硬算下去会越界写内存
+TEST(FftTest, RejectsNonPowerOfTwoSizes) {
+    for (const std::size_t n : {3u, 6u, 12u, 1000u}) {
+        std::vector<Complex> x(n, Complex(1.0, 0.0));
+        EXPECT_THROW(Fft::forward(x), std::invalid_argument) << "n=" << n;
+        EXPECT_THROW(Fft::inverse(x), std::invalid_argument) << "n=" << n;
+        // 被拒绝时数据不能被改动
+        for (const auto &v : x)
+            EXPECT_EQ(v, Complex(1.0, 0.0)) << "n=" << n;
+    }
+}
+
+// 空序列和单点序列是合法的，变换就是它自己
+TEST(FftTest, EmptyAndSingleElementAreNoOp) {
+    std::vector<Complex> empty;
+    EXPECT_NO_THROW(Fft::forward(empty));
+    EXPECT_NO_THROW(Fft::inverse(empty));
+    EXPECT_TRUE(empty.empty());
+
+    std::vector<Complex> one = {Complex(0.5, -0.25)};
+    ASSERT_NO_THROW(Fft::forward(one));
+    ASSERT_NO_THROW(Fft::inverse(one));
+    EXPECT_EQ(one[0], Complex(0.5, -0.25));
 }

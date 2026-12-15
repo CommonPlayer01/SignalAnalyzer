@@ -8,7 +8,9 @@
 
 namespace SignalCoreLib {
 
-// 基 2 FFT，点数必须是 2 的整数次幂，不够的由调用方先零填充
+// 基 2 FFT，点数必须是 2 的整数次幂，不够的由调用方先零填充；
+// 点数不合法时抛 std::invalid_argument（硬算会越界写内存）。
+// 空序列和单点序列不做任何处理
 class SIGNALCORELIB_API Fft {
 public:
     using Complex = std::complex<double>;

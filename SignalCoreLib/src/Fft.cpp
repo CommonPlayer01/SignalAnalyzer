@@ -1,6 +1,8 @@
 #include "SignalCoreLib/Fft.h"
 
 #include <cmath>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace SignalCoreLib {
@@ -15,11 +17,16 @@ bool Fft::isPowerOfTwo(std::size_t n) {
 }
 
 // 迭代版的 Cooley-Tukey：先把下标按位反转重排，再从短到长逐级做蝶形合并。
-// 要求 n 是 2 的幂。逆变换只是旋转因子取共轭，最后再统一除以 N
+// 要求 n 是 2 的幂，不满足就抛异常：位反转和蝶形都按 2 的幂算下标，硬算下去会越界写内存。
+// 逆变换只是旋转因子取共轭，最后再统一除以 N
 void Fft::transform(std::vector<Complex>& a, bool inverse) {
     const std::size_t n = a.size();
+    // 空序列和单点序列的变换就是它自己
     if (n <= 1) {
         return;
+    }
+    if (!isPowerOfTwo(n)) {
+        throw std::invalid_argument("Fft: point count must be a power of two, got " + std::to_string(n));
     }
 
     // 位反转置换：把 a[i] 换到下标为 i 的位反转数的位置上

@@ -417,7 +417,9 @@ void MainWindow::onClearCurves()
     m_plotController->clear();
     m_selfTestOverlayLabels.clear();
     statusBar()->showMessage(tr("已清空曲线"));
-    m_selfTestDialog->clearTable();
+    // 自验对话框是懒创建的，还没打开过时不存在
+    if (m_selfTestDialog)
+        m_selfTestDialog->clearTable();
 }
 
 // 勾选之后的新结果会直接叠加到已有曲线上，所以勾选时不用做别的

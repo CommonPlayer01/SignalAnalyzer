@@ -54,7 +54,8 @@ add_executable(SignalAnalyzer ${ANALYZER_SOURCES})
 # 链接 Qt Widgets
 target_link_libraries(SignalAnalyzer PRIVATE ${QT_PKG}::Widgets)
 
-# 链接核心静态库
+# 链接核心库。默认是动态库：这里链接的是导入库 SignalCoreLib.lib，
+# 运行时从 exe 所在目录加载 SignalCoreLib.dll（两者都输出到 bin/<Config>/）
 target_link_libraries(SignalAnalyzer PRIVATE SignalCoreLib)
 
 # 链接 qcustomplot（在子目录中定义）

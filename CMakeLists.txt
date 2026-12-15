@@ -2,9 +2,11 @@
 # 信号分析器：读取 txt 格式的采样数据，显示时域波形、幅值谱和自功率谱。
 #
 # 三个 target：
-#   SignalCoreLib   核心算法静态库（FFT / 窗函数 / 谱分析 / 有效值 / 文件读取），不依赖 Qt
+#   SignalCoreLib   核心算法库（FFT / 窗函数 / 谱分析 / 有效值 / 文件读取），默认编成动态库，
+#                   不依赖 Qt；-DSIGNALCORELIB_BUILD_SHARED=OFF 可变回静态库
 #   qcustomplot     第三方绘图库，静态库（third_party/qcustomplot）
-#   SignalAnalyzer  主程序，链接上面两个库
+#   SignalAnalyzer  主程序，动态链接 SignalCoreLib（运行时加载同目录的 SignalCoreLib.dll），
+#                   静态链接 qcustomplot
 #
 # 目录：
 #   SignalCoreLib/   核心算法库，tests/ 是它的冒烟测试和单元测试

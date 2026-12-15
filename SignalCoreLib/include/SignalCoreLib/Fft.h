@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SignalCoreLib/Export.h"
+
 #include <vector>
 #include <complex>
 #include <cstddef>
@@ -7,7 +9,7 @@
 namespace SignalCoreLib {
 
 // 基 2 FFT，点数必须是 2 的整数次幂，不够的由调用方先零填充
-class Fft {
+class SIGNALCORELIB_API Fft {
 public:
     using Complex = std::complex<double>;
 

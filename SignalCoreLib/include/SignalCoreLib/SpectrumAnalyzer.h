@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SignalCoreLib/Export.h"
 #include "SignalCoreLib/Fft.h"
 #include "SignalCoreLib/IWindow.h"
 #include "SignalCoreLib/SignalData.h"
@@ -20,7 +21,7 @@ struct Spectrum {
 
 // 幅值谱和自功率谱，都是单边谱；window 传 nullptr 等同矩形窗
 // FFT 点数取不小于样本数的最小 2 次幂，样本不足的部分在末尾补零
-class SpectrumAnalyzer {
+class SIGNALCORELIB_API SpectrumAnalyzer {
 public:
     // 线性幅值谱：整周期正弦在谱峰处读到的就是它的幅值
     static Spectrum amplitudeSpectrum(const SignalData& data, const IWindow* window);

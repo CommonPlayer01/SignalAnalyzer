@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 
-# SignalCoreLib 静态库工程
+# SignalCoreLib 库工程
 # 核心算法库：FFT、窗函数、谱分析、有效值、文件读取。
+# 默认编成动态库（Windows 下是 SignalCoreLib.dll + 导入库 SignalCoreLib.lib），
+# 用 -DSIGNALCORELIB_BUILD_SHARED=OFF 可以变回静态库。
 # 硬性要求：不依赖任何 Qt 界面模块，可在工作线程中安全调用。
 project(SignalCoreLib LANGUAGES CXX)
 
@@ -20,6 +22,7 @@ set(SIGNALCORELIB_SOURCES
 
 # 公共头文件列表（用于 IDE 展示，非编译必需）
 set(SIGNALCORELIB_HEADERS
+    include/SignalCoreLib/Export.h
     include/SignalCoreLib/SignalData.h
     include/SignalCoreLib/RmsCalculator.h
     include/SignalCoreLib/Fft.h
@@ -29,10 +32,32 @@ set(SIGNALCORELIB_HEADERS
     include/SignalCoreLib/SignalReader.h
 )
 
-add_library(SignalCoreLib STATIC
-    ${SIGNALCORELIB_SOURCES}
-    ${SIGNALCORELIB_HEADERS}
-)
+# 库类型开关：ON 是动态库，OFF 是静态库。
+# 两种方式下导出宏 SIGNALCORELIB_API 的展开见 include/SignalCoreLib/Export.h
+option(SIGNALCORELIB_BUILD_SHARED "Build SignalCoreLib as a shared library (DLL)" ON)
+
+if(SIGNALCORELIB_BUILD_SHARED)
+    add_library(SignalCoreLib SHARED
+        ${SIGNALCORELIB_SOURCES}
+        ${SIGNALCORELIB_HEADERS}
+    )
+    # 只在编译库本身时定义：Export.h 据此把 SIGNALCORELIB_API 展开成 dllexport。
+    # 使用方不定义，展开成 dllimport
+    target_compile_definitions(SignalCoreLib PRIVATE SIGNALCORELIB_EXPORTS)
+else()
+    add_library(SignalCoreLib STATIC
+        ${SIGNALCORELIB_SOURCES}
+        ${SIGNALCORELIB_HEADERS}
+    )
+    # 静态库没有导出 / 导入的概念。这个宏必须传给使用方（PUBLIC），
+    # 否则它们会把接口当成 dllimport，链接时报 __imp_ 开头的未解析符号
+    target_compile_definitions(SignalCoreLib PUBLIC SIGNALCORELIB_STATIC)
+
+    # 静态库默认开启位置无关代码，便于被共享库/插件链接。
+    set_target_properties(SignalCoreLib PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+    )
+endif()
 
 # 仅依赖标准库，不链接 Qt。
 # 头文件位于 include/，公共接口使用 SignalCoreLib/ 前缀。
@@ -41,10 +66,8 @@ target_include_directories(SignalCoreLib PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 
-# 静态库默认开启位置无关代码，便于被共享库/插件链接。
-set_target_properties(SignalCoreLib PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
-)
+# 接口里有 STL 类型（std::string / std::vector / std::unique_ptr）跨 DLL 边界传递，
+# 要求库和使用方用同一套编译器和运行时库：放在同一个构建树里（同工具集，Debug 对 Debug）即满足。
 
 # 编译告警（与原有 qmake 的 -Wall -Wextra 保持一致）。
 # 源文件含 UTF-8 中文注释：MSVC 需显式指定 /utf-8，避免按系统代码页(GBK)误解析。
@@ -54,7 +77,8 @@ else()
     target_compile_options(SignalCoreLib PRIVATE -Wall -Wextra)
 endif()
 
-# 安装规则：头文件与静态库。
+# 安装规则：头文件与库文件。
+# 动态库时 .dll 装到 bin、导入库 .lib 装到 lib；静态库时 .lib 装到 lib
 include(GNUInstallDirs)
 install(TARGETS SignalCoreLib
     EXPORT SignalCoreLibTargets
@@ -68,7 +92,7 @@ install(DIRECTORY include/SignalCoreLib
 
 # ---------------------------------------------------------------------------
 # 调用冒烟测试：控制台程序，直接调用库的公开接口（无 Qt / 无第三方依赖）。
-# 用于验证静态库可正常链接且函数返回结果正确，默认开启并注册到 CTest。
+# 用于验证库可正常链接且函数返回结果正确，默认开启并注册到 CTest。
 # 可用 -DSIGNALCORELIB_BUILD_SMOKE_TEST=OFF 关闭。
 # ---------------------------------------------------------------------------
 option(SIGNALCORELIB_BUILD_SMOKE_TEST "Build SignalCoreLib call smoke test" ON)

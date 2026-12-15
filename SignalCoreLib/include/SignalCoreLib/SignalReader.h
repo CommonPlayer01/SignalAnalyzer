@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SignalCoreLib/Export.h"
 #include "SignalCoreLib/SignalData.h"
 
 #include <string>
@@ -24,7 +25,7 @@ struct ProbeResult {
 
 // txt 格式：首行是元数据，如 "fs=2560,N=4096"（逗号或空格分隔），第二行起每行一个 double
 // 缺 fs 或没有数据行算无效；坏行（解析失败或是 nan/inf）用前后有效样本线性插值填补
-class SignalReader {
+class SIGNALCORELIB_API SignalReader {
 public:
     // 读取并解析整个文件。path 按本地编码传入，Windows 下中文路径才能打开
     static ReadResult readFile(const std::string& path);

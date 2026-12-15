@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SignalCoreLib/Export.h"
 #include "SignalCoreLib/IWindow.h"
 
 #include <memory>
@@ -18,7 +19,7 @@ public:
 };
 
 // 按名称创建窗函数，内置窗在 WindowFactory.cpp 里注册
-class WindowFactory {
+class SIGNALCORELIB_API WindowFactory {
 public:
     // 同名重复注册返回 false
     static bool registerFactory(const std::string& name, std::unique_ptr<IWindowFactory> factory);

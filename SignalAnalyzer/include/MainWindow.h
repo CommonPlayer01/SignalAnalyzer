@@ -3,7 +3,6 @@
 #include <QHash>
 #include <QStringList>
 #include <QThread>
-#include <QVector>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -14,15 +13,6 @@ class PlotController;
 class SelfTestDialog;
 class ComputeTask;
 class ScanTask;
-
-// 窗函数的显示信息：id 是 WindowFactory 里注册的名称，comboName 显示在下拉框里，
-// shortName 用在图例名和导出的文件名里
-struct WindowDisplay {
-    QString id;
-    QString comboName;
-    QString shortName;
-};
-
 
 // 主窗口：导入数据文件夹，按用户的选择（文件 / 信号类型 / 窗函数）发起计算。
 // 扫描和计算都放在工作线程里做，结果回到主线程后交给 PlotController 画到主图上
@@ -69,8 +59,6 @@ private:
     QString currentLabel() const;
 
 
-    static const QVector<WindowDisplay>& windowDisplayMap();
-    static QString windowShortName(const QString& id);
     void updateSelfTestOverlayLock();
     void removeSelfTestCurves();
 

@@ -127,6 +127,23 @@ int main()
     }
 
     {
+        // 界面下拉框直接列出 entries()：每项是（注册名，说明文字），按注册先后排序，
+        // 和 names() 一一对应，说明文字不能为空
+        const auto names = WindowFactory::names();
+        const auto entries = WindowFactory::entries();
+        bool consistent = !entries.empty() && names.size() == entries.size();
+        for (std::size_t i = 0; consistent && i < entries.size(); ++i) {
+            consistent = entries[i].first == names[i] && !entries[i].second.empty();
+        }
+
+        char detail[160] = {};
+        std::snprintf(detail, sizeof(detail), "entries=%d, first=\"%s\"",
+                      static_cast<int>(entries.size()),
+                      entries.empty() ? "" : entries.front().second.c_str());
+        check("WindowFactory::entries lists name + description", consistent, detail);
+    }
+
+    {
         // 幅值谱：fs=256、N=64 时频点间隔 4 Hz，f0=16 Hz 恰好落在频点上，
         // 谱峰的频率和幅值都应该准确
         const double fs = 256.0;

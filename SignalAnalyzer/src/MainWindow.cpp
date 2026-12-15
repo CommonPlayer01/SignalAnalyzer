@@ -10,6 +10,7 @@
 #include "SelfTestDialog.h"
 #include "ComputeTask.h"
 #include "ScanTask.h"
+#include "SignalCoreLib/WindowFactory.h"
 #include <QMetaType>
 
 // 顺序有讲究：先有界面才能建 PlotController；makeConnection 放在最后，
@@ -98,9 +99,10 @@ void MainWindow::initUI()
 
 void MainWindow::setupCombos()
 {
-    // 窗函数下拉框：显示名作文本，id 作 userData，取值用 currentData()
-    for (const WindowDisplay& e : windowDisplayMap())
-        ui.comboWindow->addItem(e.comboName, e.id);
+    // 窗函数下拉框的选项来自 SignalCoreLib 的注册表：库里注册了哪些窗函数，这里就列出哪些，界面不再单独维护名单。
+    // 说明文字给用户看，注册名作为该项的数据，取值用 currentData()
+    for (const auto& entry : SignalCoreLib::WindowFactory::entries())
+        ui.comboWindow->addItem(QString::fromStdString(entry.second), QString::fromStdString(entry.first));
 
     // 信号类型下拉框，顺序必须和 SignalType 枚举一致
     // （comboFile 不在这里填，它的内容在扫描完成后才加进去，见 onScanFinished）
@@ -124,30 +126,8 @@ QString MainWindow::currentWindowName() const
 QString MainWindow::currentLabel() const
 {
     return tr("%1 · %2 · %3").arg(QFileInfo(m_currentPath).completeBaseName(),
-                                  windowShortName(currentWindowName()),
+                                  ui.comboWindow->currentText(),
                                   ui.comboSignal->currentText());
-}
-
-// 可选的窗函数。id 要和 WindowFactory 里注册的名称一致；
-// 库里目前只实现了矩形窗和汉宁窗，汉明窗因此先注释掉
-const QVector<WindowDisplay>& MainWindow::windowDisplayMap()
-{
-    static const QVector<WindowDisplay> map = {
-        WindowDisplay{QStringLiteral("rect"),    tr("矩形窗（等效不加窗）"), tr("矩形窗")},
-        WindowDisplay{QStringLiteral("hann"),    tr("汉宁窗"),              tr("汉宁窗")},
-        // WindowDisplay{QStringLiteral("hamming"), tr("汉明窗"),              tr("汉明窗")},
-    };
-    return map;
-}
-
-// 找不到对应项时按矩形窗处理，和 SignalCoreLib 把空名称当矩形窗的行为一致
-QString MainWindow::windowShortName(const QString& id)
-{
-    for (const WindowDisplay& e : windowDisplayMap()) {
-        if (e.id == id)
-            return e.shortName;
-    }
-    return tr("矩形窗");
 }
 
 void MainWindow::updateSelfTestOverlayLock()
@@ -513,7 +493,7 @@ void MainWindow::onExportImage()
     QString defaultPath;
     if (!m_currentPath.isEmpty()) {
         const QFileInfo fi(m_currentPath);
-        const QString winText = windowShortName(currentWindowName());
+        const QString winText = ui.comboWindow->currentText();
         const QString baseName = QStringLiteral("%1_%2_%3")
                                      .arg(fi.completeBaseName(),
                                           ui.comboSignal->currentText(),

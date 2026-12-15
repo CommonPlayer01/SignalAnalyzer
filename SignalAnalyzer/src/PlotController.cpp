@@ -22,16 +22,8 @@ const QColor kPalette[] = {
 };
 constexpr int kPaletteSize = static_cast<int>(std::size(kPalette));
 
-// 结果没有带图例名时，按信号类型给的默认名称
-QString graphNameFor(SignalType type)
-{
-    switch (type) {
-    case SignalType::AmplitudeSpectrum: return QStringLiteral("幅值谱（线性谱）");
-    case SignalType::PowerSpectrum:     return QStringLiteral("自功率谱");
-    case SignalType::TimeDomain:
-    default:                            return QStringLiteral("时域信号");
-    }
-}
+// 一屏显示的点数：横轴只开到前这么多个点，其余的拖动时再看
+constexpr int kVisiblePoints = 1000;
 
 // 坐标轴标题随信号类型变化
 QString xLabelFor(SignalType type)
@@ -56,18 +48,6 @@ PlotController::PlotController(QCustomPlot *plot, QObject *parent)
     : QObject(parent)
     , m_plot(plot)
 {}
-
-void PlotController::setVisiblePoints(int points)
-{
-    m_visiblePoints = points;
-
-    // 图上已经有曲线的话，按新的点数重新定横轴范围
-    if (m_plot == nullptr || m_curveCount <= 0)
-        return;
-
-    fitAxes();
-    m_plot->replot();
-}
 
 // 按下标取曲线：这个位置上已经有就复用，没有才 addGraph；颜色按下标循环取
 QCPGraph *PlotController::acquireGraph()
@@ -104,7 +84,8 @@ void PlotController::appendResult(const ComputeResult &result)
     if (graph == nullptr)
         return;
 
-    graph->setName(result.label.isEmpty() ? graphNameFor(result.signalType) : result.label);
+    // 图例名由主窗口在请求里给（文件曲线用 currentLabel()，自验曲线用“自验 f=…”），不会为空
+    graph->setName(result.label);
     graph->setData(result.displayX, result.displayY);
 
     m_plot->xAxis->setLabel(xLabelFor(result.signalType));
@@ -177,10 +158,8 @@ bool PlotController::removeGraphs(const QString &label, bool keepMatching)
 void PlotController::fitAxes()
 {
     m_plot->rescaleAxes();
-    if (m_visiblePoints <= 0)
-        return;
 
-    // 右端取各条曲线第 m_visiblePoints 个点里最小的那个，这样一屏内每条曲线都不超过这么多点
+    // 右端取各条曲线第 kVisiblePoints 个点里最小的那个，这样一屏内每条曲线都不超过这么多点
     bool found = false;
     bool limited = false;
     double lower = 0.0;
@@ -195,8 +174,8 @@ void PlotController::fitAxes()
         lower = found ? qMin(lower, first) : first;
         found = true;
 
-        if (graph->data()->size() > m_visiblePoints) {
-            const double nth = graph->data()->at(m_visiblePoints - 1)->key;
+        if (graph->data()->size() > kVisiblePoints) {
+            const double nth = graph->data()->at(kVisiblePoints - 1)->key;
             upper = limited ? qMin(upper, nth) : nth;
             limited = true;
         }

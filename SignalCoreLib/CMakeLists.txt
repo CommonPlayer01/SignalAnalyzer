@@ -90,89 +90,131 @@ install(DIRECTORY include/SignalCoreLib
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
-# ---------------------------------------------------------------------------
-# 调用冒烟测试：控制台程序，直接调用库的公开接口（无 Qt / 无第三方依赖）。
-# 用于验证库可正常链接且函数返回结果正确，默认开启并注册到 CTest。
-# 可用 -DSIGNALCORELIB_BUILD_SMOKE_TEST=OFF 关闭。
-# ---------------------------------------------------------------------------
-option(SIGNALCORELIB_BUILD_SMOKE_TEST "Build SignalCoreLib call smoke test" ON)
-
-if(SIGNALCORELIB_BUILD_SMOKE_TEST)
-    add_executable(SignalCoreLibSmokeTest tests/SmokeTest.cpp)
-
-    target_link_libraries(SignalCoreLibSmokeTest PRIVATE SignalCoreLib)
-
-    if(MSVC)
-        target_compile_options(SignalCoreLibSmokeTest PRIVATE /W4 /utf-8)
-    else()
-        target_compile_options(SignalCoreLibSmokeTest PRIVATE -Wall -Wextra)
-    endif()
-
-    add_test(NAME SignalCoreLibSmokeTest COMMAND SignalCoreLibSmokeTest)
+# 单独配置本目录时（SignalCoreLib 自己就是顶层工程）要在这里启用 CTest，ctest 才能找到测试；
+# 作为子目录时由顶层 CMakeLists.txt 启用
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    include(CTest)
 endif()
 
 # ---------------------------------------------------------------------------
-# 单元测试：基于 GoogleTest 框架，CTest 驱动。
+# 单元测试：基于 GoogleTest 框架，CTest 驱动。默认开启，SignalCoreLibTests 在 ALL_BUILD 里，
+# 正常构建就会编译，ctest --preset vs142-test 运行。
 #
-# 默认关闭：避免配置阶段联网下载 googletest，导致 VS/CMake 配置直接失败
-# （即 “Build step for googletest failed” 一类错误）。
-# 开启方式（任选其一）：
-#   1) 已安装 GoogleTest（如 vcpkg）：-DSIGNALCORELIB_BUILD_TESTS=ON
-#   2) 有本地 googletest 源码：
-#        -DSIGNALCORELIB_BUILD_TESTS=ON
-#        -DSIGNALCORELIB_GTEST_SOURCE_DIR=<googletest 源码目录>
-#   3) 允许联网下载：
-#        -DSIGNALCORELIB_BUILD_TESTS=ON
-# 库接口调用验证不依赖本开关，由始终可用的 SignalCoreLibSmokeTest 覆盖。
+# GoogleTest 按下面的顺序获取，前一步成功就不走后一步：
+#   1) 已经安装的（如 vcpkg）：find_package(GTest)
+#   2) 本地源码：-DSIGNALCORELIB_GTEST_SOURCE_DIR=<googletest 源码目录>
+#   3) 联网下载官方发布包：版本和 SHA-256 都固定，解压到构建目录的 _deps/ 下，
+#      之后再配置直接复用，不用重新联网
+# 三步都拿不到时不让配置失败（否则离线时连 VS 都打不开工程），只警告并跳过单元测试。
+# 不需要单元测试时用 -DSIGNALCORELIB_BUILD_TESTS=OFF 关闭。
 # ---------------------------------------------------------------------------
-option(SIGNALCORELIB_BUILD_TESTS "Build SignalCoreLib unit tests (GoogleTest)" OFF)
+option(SIGNALCORELIB_BUILD_TESTS "Build SignalCoreLib unit tests (GoogleTest)" ON)
 set(SIGNALCORELIB_GTEST_SOURCE_DIR "" CACHE PATH
-    "本地 googletest 源码目录（离线构建单元测试时指定；留空则联网下载）")
+    "本地 googletest 源码目录（离线时指定；留空则自动下载到构建目录）")
 
 if(SIGNALCORELIB_BUILD_TESTS)
-    # 优先使用系统/包管理器已安装的 GoogleTest，其次使用本地源码，最后才联网下载。
+    # 1) 已经安装的 GoogleTest（如 vcpkg）
     find_package(GTest QUIET)
 
+    # 没有安装好的就用源码：_gtest_src 指向源码根目录（里面有 CMakeLists.txt），拿不到时为空
+    set(_gtest_src "")
+    set(_gtest_deps "${CMAKE_BINARY_DIR}/_deps")
+
     if(NOT GTest_FOUND)
-        include(FetchContent)
         if(SIGNALCORELIB_GTEST_SOURCE_DIR)
+            # 2) 本地源码
             if(NOT EXISTS "${SIGNALCORELIB_GTEST_SOURCE_DIR}/CMakeLists.txt")
                 message(FATAL_ERROR
                     "SIGNALCORELIB_GTEST_SOURCE_DIR 无效（未找到 CMakeLists.txt）："
                     "${SIGNALCORELIB_GTEST_SOURCE_DIR}")
             endif()
-            FetchContent_Declare(googletest
-                SOURCE_DIR "${SIGNALCORELIB_GTEST_SOURCE_DIR}"
-            )
-            message(STATUS "GoogleTest: 使用本地源码 ${SIGNALCORELIB_GTEST_SOURCE_DIR}")
+            set(_gtest_src "${SIGNALCORELIB_GTEST_SOURCE_DIR}")
+            message(STATUS "GoogleTest: 使用本地源码 ${_gtest_src}")
         else()
-            FetchContent_Declare(googletest
-                URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz
-                DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-            )
-            message(STATUS "GoogleTest: 本地未提供源码，将联网下载 v1.15.2")
+            # 3) 联网下载官方发布包。版本和校验值固定，换版本时两处一起改
+            set(_gtest_version 1.15.2)
+            set(_gtest_sha256 7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926)
+            set(_gtest_src "${_gtest_deps}/googletest-${_gtest_version}")
+
+            # 已经下载过（例如第二次配置）就直接复用
+            if(NOT EXISTS "${_gtest_src}/CMakeLists.txt")
+                # github.com 上的归档地址要先跳转一次，主站连不上时整个下载会卡住；
+                # 文件实际由 codeload.github.com 提供，直接下它
+                set(_gtest_archive "${_gtest_deps}/googletest-${_gtest_version}.tar.gz")
+                # 下载放在独立的脚本进程里做：file(DOWNLOAD) 一失败就会报 CMake 错误，
+                # 留在主配置里会让整个配置跟着失败；放进子进程，失败只体现为退出码
+                set(_gtest_script "${_gtest_deps}/download-googletest.cmake")
+                file(WRITE "${_gtest_script}" [=[
+file(DOWNLOAD "${URL}" "${FILE}" STATUS status TIMEOUT 30 EXPECTED_HASH ${HASH} TLS_VERIFY ON)
+]=])
+                execute_process(
+                    COMMAND "${CMAKE_COMMAND}"
+                            "-DURL=https://codeload.github.com/google/googletest/tar.gz/refs/tags/v${_gtest_version}"
+                            "-DFILE=${_gtest_archive}"
+                            "-DHASH=SHA256=${_gtest_sha256}"
+                            -P "${_gtest_script}"
+                    RESULT_VARIABLE _gtest_download_result
+                    OUTPUT_QUIET
+                    ERROR_VARIABLE _gtest_download_error)
+                if(NOT _gtest_download_result EQUAL 0)
+                    # 出错信息里带着下载工具给出的原因，形如 status: [1;"Could not connect to server"]
+                    if(_gtest_download_error MATCHES "status: \\[[0-9]+;\"([^\"]*)\"\\]")
+                        set(_gtest_reason "${CMAKE_MATCH_1}")
+                    else()
+                        set(_gtest_reason "${_gtest_download_error}")
+                    endif()
+                    message(WARNING
+                        "GoogleTest ${_gtest_version} 下载失败（${_gtest_reason}），"
+                        "单元测试 SignalCoreLibTests 不会构建。"
+                        "离线时把 googletest 源码解压到某个目录，"
+                        "再用 -DSIGNALCORELIB_GTEST_SOURCE_DIR=<该目录> 重新配置")
+                    set(_gtest_src "")
+                else()
+                    execute_process(
+                        COMMAND "${CMAKE_COMMAND}" -E tar xzf "${_gtest_archive}"
+                        WORKING_DIRECTORY "${_gtest_deps}"
+                        RESULT_VARIABLE _gtest_extract)
+                    if(NOT _gtest_extract EQUAL 0 OR NOT EXISTS "${_gtest_src}/CMakeLists.txt")
+                        message(WARNING "GoogleTest 发布包解压失败，单元测试 SignalCoreLibTests 不会构建")
+                        set(_gtest_src "")
+                    endif()
+                endif()
+            endif()
+        endif()
+    endif()
+
+    if(GTest_FOUND OR _gtest_src)
+        if(NOT GTest_FOUND)
+            # MSVC 下强制 gtest 使用动态 CRT（/MD），避免与本工程运行时库不匹配
+            set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+            # 不要把 gtest 的头文件和库混进本工程的安装规则
+            set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+            # 不进 ALL_BUILD：它只会被 SignalCoreLibTests 带动构建
+            add_subdirectory("${_gtest_src}" "${_gtest_deps}/googletest-build" EXCLUDE_FROM_ALL)
+            # googletest 1.15.2 的源码里没有 GTest:: 目标，补上别名，
+            # 和 find_package(GTest) 提供的目标名保持一致
+            if(NOT TARGET GTest::gtest_main)
+                add_library(GTest::gtest_main ALIAS gtest_main)
+            endif()
         endif()
 
-        # MSVC 下强制 gtest 使用动态 CRT（/MD），避免与本工程运行时库不匹配。
-        set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        add_executable(SignalCoreLibTests
+            tests/FftTest.cpp
+            tests/WindowTest.cpp
+            tests/SpectrumAnalyzerTest.cpp
+            tests/RmsTest.cpp
+            tests/SignalReaderTest.cpp
+        )
+        target_link_libraries(SignalCoreLibTests PRIVATE SignalCoreLib GTest::gtest_main)
 
-        FetchContent_MakeAvailable(googletest)
+        if(MSVC)
+            target_compile_options(SignalCoreLibTests PRIVATE /W4 /utf-8)
+        else()
+            target_compile_options(SignalCoreLibTests PRIVATE -Wall -Wextra)
+        endif()
+
+        # 构建完之后运行一次 SignalCoreLibTests 列出全部用例，逐个登记给 CTest
+        include(GoogleTest)
+        gtest_discover_tests(SignalCoreLibTests)
     endif()
-
-    add_executable(SignalCoreLibTests
-        tests/FftTest.cpp
-        tests/WindowTest.cpp
-        tests/SpectrumAnalyzerTest.cpp
-        tests/RmsTest.cpp
-    )
-    target_link_libraries(SignalCoreLibTests PRIVATE SignalCoreLib GTest::gtest_main)
-
-    if(MSVC)
-        target_compile_options(SignalCoreLibTests PRIVATE /W4 /utf-8)
-    else()
-        target_compile_options(SignalCoreLibTests PRIVATE -Wall -Wextra)
-    endif()
-
-    include(GoogleTest)
-    gtest_discover_tests(SignalCoreLibTests)
 endif()

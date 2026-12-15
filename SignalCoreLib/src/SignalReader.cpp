@@ -53,7 +53,7 @@ std::optional<double> parseSampleRate(const std::string& line) {
 }
 } // namespace
 
-// 解析失败时 ok 为 false，error 说明原因；成功时坏行已经插值补齐
+// 解析失败时 ok 为 false，error 说明原因；成功时坏行和数据行中间的空行已经插值补齐
 ReadResult SignalReader::parse(const std::string& text) {
     ReadResult result;
     std::stringstream ss(text);
@@ -71,19 +71,32 @@ ReadResult SignalReader::parse(const std::string& text) {
     std::vector<Sample> valid;
     std::size_t rowCount = 0;
     std::size_t skipped = 0;
+    // 第一个、最后一个非空行的行号，循环结束后用来剔除首尾的空行
+    std::size_t firstNonBlankRow = 0;
+    std::size_t lastNonBlankRow = 0;
+    bool hasNonBlankRow = false;
 
-    // 空行直接跳过；坏行（解析失败或非有限值）只占位置，稍后插值
+    // 空行和坏行（解析失败或非有限值）一样只占位置，稍后插值：数据行中间的空行
+    // 多半是丢了一个采样点，直接删掉会让后面的样本整体前移、时间轴错位。
+    // 首尾的空行只是排版，先一样占位，循环结束后再从计数里去掉
     while (std::getline(ss, line)) {
         const std::string t = trim(line);
         if (t.empty()) {
-            continue;
-        }
-        char* end = nullptr;
-        const double v = std::strtod(t.c_str(), &end);
-        if (end == t.c_str() || *end != '\0' || !std::isfinite(v)) {
             ++skipped;
         } else {
-            valid.push_back(Sample{rowCount, v});
+            if (!hasNonBlankRow) {
+                firstNonBlankRow = rowCount;
+                hasNonBlankRow = true;
+            }
+            lastNonBlankRow = rowCount;
+
+            char* end = nullptr;
+            const double v = std::strtod(t.c_str(), &end);
+            if (end == t.c_str() || *end != '\0' || !std::isfinite(v)) {
+                ++skipped;
+            } else {
+                valid.push_back(Sample{rowCount, v});
+            }
         }
         ++rowCount;
     }
@@ -91,6 +104,15 @@ ReadResult SignalReader::parse(const std::string& text) {
     if (valid.empty()) {
         result.error = "no valid data rows";
         return result;
+    }
+
+    // 首尾的空行不算坏行：行号整体前移 firstNonBlankRow，末尾的空行直接裁掉
+    const std::size_t leadingBlanks = firstNonBlankRow;
+    const std::size_t trailingBlanks = rowCount - 1 - lastNonBlankRow;
+    skipped -= leadingBlanks + trailingBlanks;
+    rowCount = lastNonBlankRow - firstNonBlankRow + 1;
+    for (Sample& s : valid) {
+        s.index -= leadingBlanks;
     }
 
     std::vector<double> samples(rowCount, 0.0);
@@ -131,30 +153,6 @@ ReadResult SignalReader::readFile(const std::string& path) {
     std::stringstream ss;
     ss << in.rdbuf();
     return parse(ss.str());
-}
-
-// probeFile 的内存版本，判定规则相同
-ProbeResult SignalReader::probe(const std::string& text) {
-    ProbeResult result;
-    std::stringstream ss(text);
-    std::string line;
-
-    if (!std::getline(ss, line)) {
-        result.error = "empty file";
-        return result;
-    }
-    if (!parseSampleRate(line).has_value()) {
-        result.error = "missing or invalid fs metadata";
-        return result;
-    }
-    while (std::getline(ss, line)) {
-        if (!trim(line).empty()) {
-            result.ok = true;
-            return result;
-        }
-    }
-    result.error = "no valid data rows";
-    return result;
 }
 
 // 逐行读文件，读到第一个非空的数据行就返回，大文件也只读开头几行

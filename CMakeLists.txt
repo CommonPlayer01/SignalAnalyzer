@@ -1,15 +1,16 @@
 # ---------------------------------------------------------------------------
 # 信号分析器：读取 txt 格式的采样数据，显示时域波形、幅值谱和自功率谱。
 #
-# 三个 target：
+# 四个 target：
 #   SignalCoreLib   核心算法库（FFT / 窗函数 / 谱分析 / 有效值 / 文件读取），默认编成动态库，
 #                   不依赖 Qt；-DSIGNALCORELIB_BUILD_SHARED=OFF 可变回静态库
 #   qcustomplot     第三方绘图库，静态库（third_party/qcustomplot）
 #   SignalAnalyzer  主程序，动态链接 SignalCoreLib（运行时加载同目录的 SignalCoreLib.dll），
 #                   静态链接 qcustomplot
+#   SignalCoreLibTests  核心库的单元测试，默认参与构建；GoogleTest 拿不到时自动跳过
 #
 # 目录：
-#   SignalCoreLib/   核心算法库，tests/ 是它的冒烟测试和单元测试
+#   SignalCoreLib/   核心算法库，tests/ 是它的单元测试
 #   SignalAnalyzer/  主程序，含 include/ src/ 和 .ui / .qrc
 #   samples/         测试数据：首行 "fs=...,N=..."，之后每行一个采样值
 #   third_party/     第三方库
@@ -67,7 +68,7 @@ if(MSVC)
 endif()
 
 # 测试：顶层启用 CTest，子目录里注册的测试才能用 ctest 运行
-# （目前注册的是 SignalCoreLib 的冒烟测试 SignalCoreLibSmokeTest）
+# （目前注册的是 SignalCoreLib 的单元测试 SignalCoreLibTests，构建完成后逐个登记）
 include(CTest)
 
 # 子目录

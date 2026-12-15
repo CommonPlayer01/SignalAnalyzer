@@ -13,10 +13,10 @@ public:
 public slots:
     // 主窗口回传检测结果：填入检测值和偏差
     void applyDetection(double detFreq, double detMag);
-    // 主窗口回传失败：恢复按钮可点
+    // 主窗口回传失败：检测值一栏标成失败，原因显示在表格下面
     void reportFailure(const QString &error);
 
-    // 清空结果表的全部单元格
+    // 清空结果表的全部单元格和失败原因，并恢复“生成并检测”按钮
     void clearTable();
 
 signals:

@@ -37,6 +37,8 @@ void SelfTestDialog::onGenerateClicked()
     ui.tableResult->setItem(kAmpRow, 1, new QTableWidgetItem(QStringLiteral("检测中…")));
     ui.tableResult->setItem(kFreqRow, 2, new QTableWidgetItem(QStringLiteral("—")));
     ui.tableResult->setItem(kAmpRow, 2, new QTableWidgetItem(QStringLiteral("—")));
+    // 新的一次检测开始，上一轮的失败原因不再显示
+    ui.lblError->hide();
 
     ui.btnGenerate->setEnabled(false);
     emit selfTestRequested(m_theoryFreq, m_theoryAmp, fs, n);
@@ -56,24 +58,33 @@ void SelfTestDialog::applyDetection(double detFreq, double detMag)
     ui.tableResult->setItem(kAmpRow, 2, new QTableWidgetItem(QString::number(ampErr, 'f', 4)));
 }
 
+// 主窗口回传失败：检测值一栏标成“失败”，原因显示在表格下面，按钮恢复可点
 void SelfTestDialog::reportFailure(const QString &error)
 {
     ui.btnGenerate->setEnabled(true);
+
     ui.tableResult->setItem(kFreqRow, 1, new QTableWidgetItem(QStringLiteral("失败")));
     ui.tableResult->setItem(kAmpRow, 1, new QTableWidgetItem(QStringLiteral("失败")));
-    ui.tableResult->setItem(kFreqRow, 2, new QTableWidgetItem(error));
-    ui.tableResult->setItem(kAmpRow, 2, new QTableWidgetItem(QString()));
+    ui.tableResult->setItem(kFreqRow, 2, new QTableWidgetItem(QStringLiteral("—")));
+    ui.tableResult->setItem(kAmpRow, 2, new QTableWidgetItem(QStringLiteral("—")));
 
-    clearTable();
+    // 原因是一整句话，表格的格子放不下，显示在表格下面那行红字里（自动换行）
+    ui.lblError->setText(QStringLiteral("失败原因：") + error);
+    ui.lblError->show();
 }
 
-// 清空结果表的全部单元格
+// 清空结果表的全部单元格和失败原因。表里不再有在等的结果，所以顺便恢复按钮：主窗口清空曲线时会发起新的计算，
+// 还在计算的旧自验结果回来后会被丢弃，不会再有人来恢复它
 void SelfTestDialog::clearTable()
 {
+    ui.btnGenerate->setEnabled(true);
     ui.tableResult->setItem(kFreqRow, 0, new QTableWidgetItem());
     ui.tableResult->setItem(kAmpRow, 0, new QTableWidgetItem());
     ui.tableResult->setItem(kFreqRow, 1, new QTableWidgetItem());
     ui.tableResult->setItem(kAmpRow, 1, new QTableWidgetItem());
     ui.tableResult->setItem(kFreqRow, 2, new QTableWidgetItem());
     ui.tableResult->setItem(kAmpRow, 2, new QTableWidgetItem());
+
+    ui.lblError->setText(QString());
+    ui.lblError->hide();
 }
